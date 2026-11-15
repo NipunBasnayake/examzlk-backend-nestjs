@@ -6,3 +6,8 @@ coverage/
 !.env.example
 *.log
 .eslintcache
+.DS_Store
+.idea/
+.vscode/
+*.tmp
+*.swp
