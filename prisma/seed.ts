@@ -1,0 +1,29 @@
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+const permissions = [
+  ['tenant.read', 'View tenant context'], ['tenant.manage', 'Manage tenant settings'], ['membership.manage', 'Manage tenant memberships'],
+  ['branch.read', 'View branches'], ['subject.read', 'View subjects'], ['class.read', 'View classes'], ['examination.manage', 'Manage examinations'],
+  ['marking.manage', 'Manage marking tasks'], ['results.read', 'View results'], ['analytics.read', 'View analytics'],
+] as const;
+const roles = [
+  ['TENANT_OWNER', 'Tenant Owner', permissions.map(([code]) => code)],
+  ['TENANT_ADMIN', 'Tenant Admin', permissions.map(([code]) => code)],
+  ['TEACHER', 'Teacher', ['tenant.read', 'branch.read', 'subject.read', 'class.read', 'examination.manage', 'marking.manage', 'results.read']],
+  ['ASSISTANT_TEACHER', 'Assistant Teacher', ['tenant.read', 'subject.read', 'class.read', 'results.read']],
+  ['DEMONSTRATOR', 'Demonstrator', ['tenant.read', 'subject.read', 'class.read']],
+  ['BRANCH_MANAGER', 'Branch Manager', ['tenant.read', 'branch.read', 'class.read', 'examination.manage', 'results.read']],
+  ['CLASS_COORDINATOR', 'Class Coordinator', ['tenant.read', 'class.read', 'results.read']],
+  ['STUDENT', 'Student', ['tenant.read', 'results.read']],
+] as const;
+
+async function main() {
+  const permissionRows = new Map<string, string>();
+  for (const [code, description] of permissions) permissionRows.set(code, (await prisma.permission.upsert({ where: { code }, update: { description }, create: { code, description } })).id);
+  for (const [code, name, rolePermissions] of roles) {
+    const role = await prisma.role.upsert({ where: { code }, update: { name, isSystem: true, status: 'ACTIVE' }, create: { code, name, isSystem: true } });
+    for (const permissionCode of rolePermissions) await prisma.rolePermission.upsert({ where: { roleId_permissionId: { roleId: role.id, permissionId: permissionRows.get(permissionCode)! } }, update: {}, create: { roleId: role.id, permissionId: permissionRows.get(permissionCode)! } });
+  }
+  for (const code of ['PLATFORM_SUPPORT', 'PLATFORM_OPERATIONS', 'PLATFORM_SECURITY']) await prisma.platformRole.upsert({ where: { code }, update: {}, create: { code, name: code.replace('PLATFORM_', 'Platform ') } });
+}
+main().finally(() => prisma.$disconnect());
