@@ -5,5 +5,9 @@ import { validateEnvironment } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AppController } from './app.controller';
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnvironment }), DatabaseModule, HealthModule], controllers: [AppController] })
+import { AuthModule } from './auth/auth.module';
+import { TenantModule } from './tenants/tenant.module';
+import { InvitationModule } from './invitations/invitation.module';
+import { SecurityModule } from './security/security.module';
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnvironment }), DatabaseModule, SecurityModule, HealthModule, AuthModule, TenantModule, InvitationModule], controllers: [AppController] })
 export class AppModule {}

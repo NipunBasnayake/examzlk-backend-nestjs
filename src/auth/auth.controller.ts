@@ -1,0 +1,38 @@
+import { Body, Controller, Get, Headers, Post, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { AuthService } from './auth.service';
+import { AccessTokenGuard, clearRefreshCookie } from './auth.guard';
+import { CsrfGuard } from '../security/csrf.guard';
+import { randomBytes } from 'crypto';
+import type { AuthenticatedRequest } from './auth.types';
+import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { ConfigService } from '@nestjs/config';
+
+class RegisterDto { @IsOptional() @IsEmail() email?: string; @IsOptional() @IsString() phone?: string; @IsString() @MinLength(8) password!: string; @IsOptional() @IsString() displayName?: string; }
+class LoginDto { @IsOptional() @IsEmail() email?: string; @IsOptional() @IsString() phone?: string; @IsString() password!: string; }
+class VerifyDto { @IsString() token!: string; }
+class ForgotDto { @IsString() identifier!: string; }
+class ResetDto { @IsString() token!: string; @IsString() @MinLength(8) password!: string; }
+
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService, private readonly config: ConfigService) {}
+  private cookie(response: Response, value: string) { response.cookie(this.config.get<string>('jwt.refreshCookieName', 'examz_refresh'), value, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/api/v1/auth', maxAge: 7 * 86400_000 }); }
+  private csrfCookie(response: Response, value = randomBytes(32).toString('base64url')) { response.cookie(this.config.get<string>('security.csrfCookieName', 'examz_csrf'), value, { httpOnly: false, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 7 * 86400_000 }); return value; }
+  @Get('csrf') csrf(@Res({ passthrough: true }) response: Response) { const token = this.csrfCookie(response); return { csrfToken: token }; }
+  @Post('register') register(@Body() dto: RegisterDto) { return this.auth.register(dto); }
+  @Post('verify-account') verify(@Body() dto: VerifyDto) { return this.auth.verify(dto.token); }
+  @Post('login') async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) response: Response) { const result = await this.auth.login(dto, { ip: req.ip, userAgent: req.headers['user-agent'] }); this.cookie(response, result.refreshToken); this.csrfCookie(response); return { accessToken: result.accessToken }; }
+  @UseGuards(CsrfGuard)
+  @Post('refresh') async refresh(@Req() req: Request, @Headers('x-refresh-request-id') requestId: string, @Res({ passthrough: true }) response: Response) { const result = await this.auth.refresh((req as Request & { cookies?: Record<string, string> }).cookies?.[this.config.get<string>('jwt.refreshCookieName', 'examz_refresh')], requestId); this.cookie(response, result.refreshToken); this.csrfCookie(response); return { accessToken: result.accessToken }; }
+  @UseGuards(AccessTokenGuard)
+  @UseGuards(CsrfGuard)
+  @Post('logout') async logout(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) response: Response) { clearRefreshCookie(response, this.config.get<string>('jwt.refreshCookieName', 'examz_refresh')); return this.auth.logout(req.user!.sub); }
+  @UseGuards(AccessTokenGuard)
+  @UseGuards(CsrfGuard)
+  @Post('logout-all') async logoutAll(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) response: Response) { clearRefreshCookie(response, this.config.get<string>('jwt.refreshCookieName', 'examz_refresh')); return this.auth.logoutAll(req.user!.sub); }
+  @UseGuards(AccessTokenGuard)
+  @Get('sessions') sessions(@Req() req: AuthenticatedRequest) { return this.auth.sessions(req.user!.sub); }
+  @Post('forgot-password') forgot(@Body() dto: ForgotDto) { return this.auth.forgotPassword(dto.identifier); }
+  @Post('reset-password') reset(@Body() dto: ResetDto) { return this.auth.resetPassword(dto.token, dto.password); }
+}
