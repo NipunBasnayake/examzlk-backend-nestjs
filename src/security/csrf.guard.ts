@@ -11,7 +11,10 @@ export class CsrfGuard implements CanActivate {
     const origin = request.headers.origin;
     const referer = request.headers.referer;
     const allowed = this.config.get<string[]>('cors.origins', []);
-    const source = origin ?? (referer ? new URL(referer).origin : undefined);
+    let source = origin;
+    if (!source && referer) {
+      try { source = new URL(referer).origin; } catch { throw new ForbiddenException('Cross-site request rejected'); }
+    }
     if (!source || !allowed.includes(source)) throw new ForbiddenException('Cross-site request rejected');
     const cookie = request.cookies?.[this.config.get<string>('security.csrfCookieName', 'examz_csrf')];
     const header = request.headers['x-csrf-token'];
