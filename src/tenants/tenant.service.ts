@@ -1,4 +1,5 @@
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { PrismaService } from '../database/prisma.service';
 
 @Injectable()
@@ -14,8 +15,10 @@ export class TenantService {
       return { id: tenant.id, name: tenant.name, slug: tenant.slug, status: tenant.status, membershipId: membership.id, role: owner.code };
     });
   }
-  list(userId: string) { return this.prisma.tenant.findMany({ where: { memberships: { some: { userId, status: 'ACTIVE' } } }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true, status: true } }); }
+  list(userId: string) { return this.prisma.tenant.findMany({ where: { status: 'ACTIVE', memberships: { some: { userId, status: 'ACTIVE' } } }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true, status: true } }); }
   async context(userId: string, tenantId: string) {
+    if (!tenantId) throw new BadRequestException('X-Workspace-Id is required');
+    if (!isUUID(tenantId)) throw new BadRequestException('X-Workspace-Id must be a UUID');
     const membership = await this.prisma.tenantMembership.findFirst({ where: { tenantId, userId, status: 'ACTIVE', tenant: { status: 'ACTIVE' } }, include: { tenant: true, assignments: { where: { status: 'ACTIVE' }, include: { role: { include: { permissions: { include: { permission: true } } } } } } } });
     if (!membership) throw new ForbiddenException('Workspace access denied');
     const roles = membership.assignments.map((assignment) => assignment.role.code); const permissions = [...new Set(membership.assignments.flatMap((a) => a.role.permissions.map((rp) => rp.permission.code)))];
