@@ -21,6 +21,6 @@ export class AccessTokenGuard implements CanActivate {
   }
 }
 
-export function clearRefreshCookie(response: Response, name: string) {
-  response.clearCookie(name, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/api/v1/auth' });
+export function clearRefreshCookie(response: Response, name: string, secure = process.env.NODE_ENV === 'production') {
+  response.clearCookie(name, { httpOnly: true, sameSite: 'lax', secure, path: '/api/v1/auth' });
 }
