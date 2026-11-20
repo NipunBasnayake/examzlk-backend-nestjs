@@ -10,5 +10,11 @@ export default () => ({
     refreshKeyVersion: Number(process.env.JWT_REFRESH_KEY_VERSION ?? 1),
   },
   cors: { origins: (process.env.CORS_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean) },
-  security: { csrfCookieName: process.env.CSRF_COOKIE_NAME ?? 'examz_csrf', csrfHeaderName: 'x-csrf-token', rateLimitStore: process.env.RATE_LIMIT_STORE ?? 'local' },
+  security: {
+    csrfCookieName: process.env.CSRF_COOKIE_NAME ?? 'examz_csrf',
+    csrfHeaderName: 'x-csrf-token',
+    rateLimitStore: process.env.RATE_LIMIT_STORE ?? 'local',
+    // Development token previews are opt-in, never inferred from NODE_ENV.
+    exposeDevelopmentTokens: process.env.EXPOSE_DEVELOPMENT_TOKENS === 'true',
+  },
 });
