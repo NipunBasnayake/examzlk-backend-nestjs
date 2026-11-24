@@ -1,0 +1,2 @@
+import { Module } from '@nestjs/common'; import { JwtModule } from '@nestjs/jwt'; import { InvitationController } from './invitation.controller'; import { InvitationService } from './invitation.service'; import { WorkspaceGuard } from '../tenants/tenant.guard'; import { AccessTokenGuard } from '../auth/auth.guard';
+@Module({imports:[JwtModule.register({})],controllers:[InvitationController],providers:[InvitationService,WorkspaceGuard,AccessTokenGuard]}) export class InvitationModule{}
