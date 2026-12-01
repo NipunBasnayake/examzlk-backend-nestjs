@@ -20,7 +20,11 @@ export class AuthService {
   async register(input: { email?: string; phone?: string; password: string; displayName?: string }) {
     const email = this.normalizeEmail(input.email); const phone = this.normalizePhone(input.phone);
     if (!email && !phone) throw new BadRequestException('An email or phone is required');
-    const existing = await this.prisma.user.findFirst({ where: { OR: [{ normalizedEmail: email }, { normalizedPhone: phone }] } });
+    const identityFilters = [
+      ...(email ? [{ normalizedEmail: email }] : []),
+      ...(phone ? [{ normalizedPhone: phone }] : []),
+    ];
+    const existing = await this.prisma.user.findFirst({ where: { OR: identityFilters } });
     if (existing) throw new ConflictException('Unable to create account with those details');
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({ data: { email, normalizedEmail: email, phone, normalizedPhone: phone, profile: { create: { displayName: input.displayName } }, credentials: { create: { type: 'PASSWORD', passwordHash: await argon2.hash(input.password, { type: argon2.argon2id }) } } }, include: { profile: true } });
@@ -33,15 +37,25 @@ export class AuthService {
 
   async verify(raw: string) {
     const row = await this.prisma.verificationToken.findUnique({ where: { tokenDigest: createHash('sha256').update(raw).digest('hex') } });
-    if (!row || row.status !== 'ACTIVE' || row.expiresAt < new Date()) throw new BadRequestException('Verification token is invalid or expired');
-    await this.prisma.$transaction([this.prisma.verificationToken.update({ where: { id: row.id }, data: { status: 'USED', usedAt: new Date() } }), this.prisma.user.update({ where: { id: row.userId }, data: { status: 'ACTIVE', accountVerifiedAt: new Date() } })]);
+    if (!row) throw new BadRequestException('Verification token is invalid or expired');
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.verificationToken.updateMany({ where: { id: row.id, status: 'ACTIVE', expiresAt: { gt: new Date() } }, data: { status: 'USED', usedAt: new Date() } });
+      if (claimed.count !== 1) throw new BadRequestException('Verification token is invalid or expired');
+      const activated = await tx.user.updateMany({ where: { id: row.userId, status: 'PENDING_VERIFICATION' }, data: { status: 'ACTIVE', accountVerifiedAt: new Date() } });
+      if (activated.count !== 1) throw new BadRequestException('Verification token is invalid or expired');
+    });
     return { verified: true };
   }
 
   async login(input: { email?: string; phone?: string; password: string }, meta: { ip?: string; userAgent?: string }) {
-    await this.rateLimit.assert(`login:ip:${meta.ip ?? 'unknown'}`, 20, 60_000);
     const email = this.normalizeEmail(input.email); const phone = this.normalizePhone(input.phone);
-    const user = await this.prisma.user.findFirst({ where: { OR: [{ normalizedEmail: email }, { normalizedPhone: phone }] }, include: { credentials: { where: { type: 'PASSWORD', status: 'ACTIVE' } }, profile: true } });
+    if (!email && !phone) throw new BadRequestException('An email or phone is required');
+    await this.rateLimit.assert(`login:ip:${meta.ip ?? 'unknown'}`, 20, 60_000);
+    const identityFilters = [
+      ...(email ? [{ normalizedEmail: email }] : []),
+      ...(phone ? [{ normalizedPhone: phone }] : []),
+    ];
+    const user = await this.prisma.user.findFirst({ where: { OR: identityFilters }, include: { credentials: { where: { type: 'PASSWORD', status: 'ACTIVE' } }, profile: true } });
     const credential = user?.credentials[0];
     const valid = !!credential?.passwordHash && await argon2.verify(credential.passwordHash, input.password).catch(() => false);
     await this.prisma.loginAttempt.create({ data: { userId: user?.id, identifierHash: createHash('sha256').update(email ?? phone ?? '').digest('hex'), ipKey: meta.ip ?? 'unknown', succeeded: valid } });
@@ -62,9 +76,9 @@ export class AuthService {
     return { accessToken, refreshToken: raw };
   }
 
-  async refresh(raw: string, requestId: string) {
-    await this.rateLimit.assert(`refresh:${requestId}`, 20, 60_000);
+  async refresh(raw: string, requestId: string, clientIp?: string) {
     if (!raw || !requestId) throw new UnauthorizedException('Refresh authentication required');
+    await this.rateLimit.assert(`refresh:ip:${clientIp ?? 'unknown'}`, 20, 60_000);
     const secret = this.config.getOrThrow<string>('jwt.refreshSecret'); const keyVersion = this.config.get<number>('jwt.refreshKeyVersion', 1);
     const token = await this.prisma.refreshToken.findUnique({ where: { lookupDigest: digest(raw, secret, keyVersion) }, include: { session: { include: { user: true } } } });
     if (!token) throw new UnauthorizedException('Refresh authentication required');
@@ -94,6 +108,18 @@ export class AuthService {
   async logout(userId: string, sessionId?: string) { await this.prisma.authSession.updateMany({ where: { userId, ...(sessionId ? { id: sessionId } : {}), status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date(), revokedReason: 'logout' } }); return { loggedOut: true }; }
   async logoutAll(userId: string) { await this.prisma.$transaction([this.prisma.authSession.updateMany({ where: { userId, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date(), revokedReason: 'logout_all' } }), this.prisma.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } })]); return { loggedOut: true }; }
   async sessions(userId: string) { return this.prisma.authSession.findMany({ where: { userId }, orderBy: { lastUsedAt: 'desc' }, select: { id: true, deviceLabel: true, userAgent: true, ipAddress: true, createdAt: true, lastUsedAt: true, expiresAt: true, status: true } }); }
-  async forgotPassword(identifier?: string) { await this.rateLimit.assert(`recovery:${createHash('sha256').update(identifier?.trim().toLowerCase() ?? '').digest('hex')}`, 5, 3_600_000); const normalized = identifier?.trim().toLowerCase(); const user = await this.prisma.user.findFirst({ where: { OR: [{ normalizedEmail: normalized }, { normalizedPhone: identifier }] } }); if (!user) return { accepted: true }; const raw = randomBytes(32).toString('base64url'); await this.prisma.passwordResetToken.create({ data: { userId: user.id, tokenDigest: createHash('sha256').update(raw).digest('hex'), expiresAt: new Date(Date.now() + 3600_000) } }); return { accepted: true, resetToken: this.config.get<boolean>('security.exposeDevelopmentTokens', false) ? raw : undefined }; }
-  async resetPassword(raw: string, password: string) { const row = await this.prisma.passwordResetToken.findUnique({ where: { tokenDigest: createHash('sha256').update(raw).digest('hex') } }); if (!row || row.status !== 'ACTIVE' || row.expiresAt < new Date()) throw new BadRequestException('Reset token is invalid or expired'); const hash = await argon2.hash(password, { type: argon2.argon2id }); await this.prisma.$transaction([this.prisma.passwordResetToken.update({ where: { id: row.id }, data: { status: 'USED', usedAt: new Date() } }), this.prisma.userCredential.updateMany({ where: { userId: row.userId, type: 'PASSWORD' }, data: { passwordHash: hash } }), this.prisma.user.update({ where: { id: row.userId }, data: { sessionVersion: { increment: 1 } } })]); return { reset: true }; }
+  async forgotPassword(identifier?: string) { await this.rateLimit.assert(`recovery:${createHash('sha256').update(identifier?.trim().toLowerCase() ?? '').digest('hex')}`, 5, 3_600_000); const normalized = identifier?.trim().toLowerCase(); const user = normalized ? await this.prisma.user.findFirst({ where: normalized.includes('@') ? { normalizedEmail: normalized } : { normalizedPhone: this.normalizePhone(identifier) } }) : null; if (!user) return { accepted: true }; const raw = randomBytes(32).toString('base64url'); await this.prisma.passwordResetToken.create({ data: { userId: user.id, tokenDigest: createHash('sha256').update(raw).digest('hex'), expiresAt: new Date(Date.now() + 3600_000) } }); return { accepted: true, resetToken: this.config.get<boolean>('security.exposeDevelopmentTokens', false) ? raw : undefined }; }
+  async resetPassword(raw: string, password: string) {
+    const row = await this.prisma.passwordResetToken.findUnique({ where: { tokenDigest: createHash('sha256').update(raw).digest('hex') } });
+    if (!row) throw new BadRequestException('Reset token is invalid or expired');
+    const hash = await argon2.hash(password, { type: argon2.argon2id });
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({ where: { id: row.id, status: 'ACTIVE', expiresAt: { gt: new Date() } }, data: { status: 'USED', usedAt: new Date() } });
+      if (claimed.count !== 1) throw new BadRequestException('Reset token is invalid or expired');
+      const credential = await tx.userCredential.updateMany({ where: { userId: row.userId, type: 'PASSWORD', status: 'ACTIVE' }, data: { passwordHash: hash } });
+      if (credential.count !== 1) throw new BadRequestException('Password credential is unavailable');
+      await tx.user.update({ where: { id: row.userId }, data: { sessionVersion: { increment: 1 } } });
+    });
+    return { reset: true };
+  }
 }
