@@ -48,7 +48,7 @@ jobs:
         working-directory: workspace
         run: npm ci
 
-      - name: Prepare backend Prisma client
+      - name: Prepare Prisma client
         if: ${{ 'backend' == 'backend' }}
         working-directory: workspace
         run: npm run prisma:generate
@@ -62,32 +62,36 @@ jobs:
           permission-profile: ":workspace"
           safety-strategy: drop-sudo
 
-      - name: Export committed changes
+      - name: Export proposed changes
         id: patch
         working-directory: workspace
         shell: bash
         run: |
           set -euo pipefail
-          count="$(git rev-list --count origin/dev..HEAD)"
-          if [ "$count" -eq 0 ]; then
+          if [ ! -f .daily-agent-commit-plan.json ]; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            echo "Codex found no worthwhile changes."
+            echo "No commit plan was produced; no PR will be opened."
             exit 0
           fi
-          if [ "$count" -gt 5 ]; then
-            echo "Refusing to publish more than five commits (found $count)." >&2
-            exit 1
+          node -e 'const fs=require("fs"); const p=JSON.parse(fs.readFileSync(".daily-agent-commit-plan.json","utf8")); if (!Array.isArray(p) || p.length < 1 || p.length > 5) throw new Error("Commit plan must contain 1–5 groups"); for (const c of p) { if (!/^((fix|test|refactor):) .+/.test(c.message) || !Array.isArray(c.files) || !c.files.length) throw new Error("Invalid commit group"); }'
+          if [ -z "$(git status --porcelain --untracked-files=all)" ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          git format-patch --stdout origin/dev..HEAD > "$RUNNER_TEMP/daily-agent.patch"
-          test -s "$RUNNER_TEMP/daily-agent.patch"
+          cp .daily-agent-commit-plan.json "$RUNNER_TEMP/daily-agent-commit-plan.json"
+          git diff --binary HEAD > "$RUNNER_TEMP/daily-agent.patch"
+          git ls-files --others --exclude-standard -z | tar --null -T - -czf "$RUNNER_TEMP/daily-agent-untracked.tar.gz"
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
 
-      - name: Upload patch artifact
+      - name: Upload proposed changes
         if: ${{ steps.patch.outputs.has_changes == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: daily-agent-patch
-          path: ${{ runner.temp }}/daily-agent.patch
+          name: daily-agent-changes
+          path: |
+            ${{ runner.temp }}/daily-agent-commit-plan.json
+            ${{ runner.temp }}/daily-agent.patch
+            ${{ runner.temp }}/daily-agent-untracked.tar.gz
           if-no-files-found: error
           retention-days: 1
 
@@ -105,13 +109,13 @@ jobs:
           ref: dev
           fetch-depth: 0
 
-      - name: Download proposed commits
+      - name: Download proposed changes
         uses: actions/download-artifact@v4
         with:
-          name: daily-agent-patch
-          path: patch
+          name: daily-agent-changes
+          path: proposal
 
-      - name: Create feature branch and apply commits
+      - name: Apply changes and create independent commits
         id: branch
         shell: bash
         run: |
@@ -120,10 +124,19 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git am --3way patch/daily-agent.patch
+          git apply --binary proposal/daily-agent.patch
+          tar -xzf proposal/daily-agent-untracked.tar.gz
+          node -e 'const fs=require("fs"); const p=JSON.parse(fs.readFileSync("proposal/daily-agent-commit-plan.json","utf8")); for (const c of p) { const files=c.files; for (const f of files) if (!fs.existsSync(f)) throw new Error("Planned file does not exist: "+f); }'
+          node -e 'const fs=require("fs"); const p=JSON.parse(fs.readFileSync("proposal/daily-agent-commit-plan.json","utf8")); for (const c of p) { fs.writeFileSync(process.env.RUNNER_TEMP+"/daily-agent-group.json", JSON.stringify(c)); const {spawnSync}=require("child_process"); const r=spawnSync("git",["add","--",...c.files],{stdio:"inherit"}); if(r.status!==0) process.exit(r.status||1); const s=spawnSync("git",["diff","--cached","--quiet"]); if(s.status===0) throw new Error("Commit group contains no staged changes: "+c.message); const k=spawnSync("git",["commit","-m",c.message],{stdio:"inherit"}); if(k.status!==0) process.exit(k.status||1); }'
+          rm -f .daily-agent-commit-plan.json
+          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+            echo "Unplanned changes remain after planned commits; refusing to publish." >&2
+            git status --short
+            exit 1
+          fi
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
-      - name: Install dependencies and validate changes
+      - name: Install dependencies and validate
         run: |
           npm ci
           npm run prisma:generate
@@ -147,7 +160,5 @@ jobs:
           This PR contains independently committed changes generated against `dev`.
 
           - Review each commit and the full diff before merging.
-          - CI validation is required; no automatic merge is performed.
-          - The AI agent makes no changes when it cannot identify a worthwhile, safe improvement.
-
-          Generated by the Daily AI Developer workflow."
+          - Validation checks run before publishing.
+          - No automatic merge is performed."
