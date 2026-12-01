@@ -22,7 +22,7 @@ export class InvitationService {
 
   async create(userId: string, tenantId: string, input: { email?: string; phone?: string; roleCode: string }) {
     const email = input.email?.trim().toLowerCase();
-    const phone = input.phone?.replace(/[\\s()-]/g, '');
+    const phone = input.phone?.replace(/[\s()-]/g, '');
     if (!email && !phone) throw new ConflictException('An email or phone is required');
 
     const admin = await this.prisma.tenantMembership.findFirst({
@@ -92,7 +92,7 @@ export class InvitationService {
     }
 
     const email = input.email?.trim().toLowerCase();
-    const phone = input.phone?.replace(/[\\s()-]/g, '');
+    const phone = input.phone?.replace(/[\s()-]/g, '');
     const contact = email ?? phone;
     if (!contact || contact !== invitation.normalizedContact) {
       throw new ForbiddenException('Invitation contact does not match');
