@@ -20,7 +20,11 @@ export class AuthService {
   async register(input: { email?: string; phone?: string; password: string; displayName?: string }) {
     const email = this.normalizeEmail(input.email); const phone = this.normalizePhone(input.phone);
     if (!email && !phone) throw new BadRequestException('An email or phone is required');
-    const existing = await this.prisma.user.findFirst({ where: { OR: [{ normalizedEmail: email }, { normalizedPhone: phone }] } });
+    const identityFilters = [
+      ...(email ? [{ normalizedEmail: email }] : []),
+      ...(phone ? [{ normalizedPhone: phone }] : []),
+    ];
+    const existing = await this.prisma.user.findFirst({ where: { OR: identityFilters } });
     if (existing) throw new ConflictException('Unable to create account with those details');
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({ data: { email, normalizedEmail: email, phone, normalizedPhone: phone, profile: { create: { displayName: input.displayName } }, credentials: { create: { type: 'PASSWORD', passwordHash: await argon2.hash(input.password, { type: argon2.argon2id }) } } }, include: { profile: true } });
@@ -46,7 +50,11 @@ export class AuthService {
     const email = this.normalizeEmail(input.email); const phone = this.normalizePhone(input.phone);
     if (!email && !phone) throw new BadRequestException('An email or phone is required');
     await this.rateLimit.assert(`login:ip:${meta.ip ?? 'unknown'}`, 20, 60_000);
-    const user = await this.prisma.user.findFirst({ where: { OR: [{ normalizedEmail: email }, { normalizedPhone: phone }] }, include: { credentials: { where: { type: 'PASSWORD', status: 'ACTIVE' } }, profile: true } });
+    const identityFilters = [
+      ...(email ? [{ normalizedEmail: email }] : []),
+      ...(phone ? [{ normalizedPhone: phone }] : []),
+    ];
+    const user = await this.prisma.user.findFirst({ where: { OR: identityFilters }, include: { credentials: { where: { type: 'PASSWORD', status: 'ACTIVE' } }, profile: true } });
     const credential = user?.credentials[0];
     const valid = !!credential?.passwordHash && await argon2.verify(credential.passwordHash, input.password).catch(() => false);
     await this.prisma.loginAttempt.create({ data: { userId: user?.id, identifierHash: createHash('sha256').update(email ?? phone ?? '').digest('hex'), ipKey: meta.ip ?? 'unknown', succeeded: valid } });

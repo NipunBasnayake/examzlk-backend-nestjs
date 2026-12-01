@@ -90,6 +90,9 @@ export class InvitationService {
     if (!invitation || invitation.status !== 'PENDING' || invitation.expiresAt < new Date() || invitation.tenant.status !== 'ACTIVE') {
       throw new NotFoundException('Invitation is invalid or expired');
     }
+    if (!invitation.proposedRole || !INVITABLE_ROLE_CODES.has(invitation.proposedRole.code) || invitation.proposedRole.status !== 'ACTIVE' || invitation.proposedRole.tenantId !== null) {
+      throw new ForbiddenException('The invitation role is no longer assignable');
+    }
 
     const email = input.email?.trim().toLowerCase();
     const phone = input.phone?.replace(/[\s()-]/g, '');

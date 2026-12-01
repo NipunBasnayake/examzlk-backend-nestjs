@@ -27,4 +27,23 @@ describe('AuthService input validation', () => {
       .rejects.toBeInstanceOf(UnauthorizedException);
     expect(rateLimit.assert).not.toHaveBeenCalled();
   });
+  it('builds an exact identity filter for email-only login', async () => {
+    const prisma = {
+      user: { findFirst: jest.fn().mockResolvedValue(null) },
+      loginAttempt: { create: jest.fn().mockResolvedValue(undefined) },
+    };
+    const emailOnlyService = new AuthService(
+      prisma as unknown as PrismaService,
+      {} as JwtService,
+      {} as ConfigService,
+      rateLimit as unknown as RateLimitService,
+    );
+
+    await expect(emailOnlyService.login({ email: '  USER@example.com ', password: 'wrong' }, { ip: '127.0.0.1' }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { OR: [{ normalizedEmail: 'user@example.com' }] },
+    }));
+  });
+
 });
