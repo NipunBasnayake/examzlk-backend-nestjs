@@ -53,6 +53,11 @@ jobs:
         working-directory: workspace
         run: npm run prisma:generate
 
+      - name: Remove environment files from the agent workspace
+        working-directory: workspace
+        shell: bash
+        run: find . -type f \( -name '.env' -o -name '.env.*' \) ! -name '.env.example' -delete
+
       - name: Run Codex
         uses: openai/codex-action@v1
         with:
