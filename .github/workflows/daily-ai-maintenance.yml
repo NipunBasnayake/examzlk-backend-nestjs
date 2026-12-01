@@ -1,0 +1,169 @@
+name: Daily AI Developer
+
+on:
+  schedule:
+    # 01:00 UTC = 06:30 Sri Lanka time. GitHub may delay scheduled runs.
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-ai-developer-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  codex:
+    runs-on: ubuntu-latest
+    outputs:
+      has_changes: ${{ steps.patch.outputs.has_changes }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout dev branch
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          path: workspace
+          fetch-depth: 0
+
+      - name: Checkout scheduler configuration
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          path: agent-config
+          sparse-checkout: |
+            .github/codex
+          sparse-checkout-cone-mode: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workspace/package-lock.json
+
+      - name: Install dependencies
+        working-directory: workspace
+        run: npm ci
+
+      - name: Prepare Prisma client
+        if: ${{ 'backend' == 'backend' }}
+        working-directory: workspace
+        run: npm run prisma:generate
+
+      - name: Remove environment files from the agent workspace
+        working-directory: workspace
+        shell: bash
+        run: find . -type f \( -name '.env' -o -name '.env.*' \) ! -name '.env.example' -delete
+
+      - name: Run Codex
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: agent-config/.github/codex/daily-maintenance.md
+          working-directory: workspace
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+
+      - name: Export proposed changes
+        id: patch
+        working-directory: workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f .daily-agent-commit-plan.json ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "No commit plan was produced; no PR will be opened."
+            exit 0
+          fi
+          node -e 'const fs=require("fs"); const p=JSON.parse(fs.readFileSync(".daily-agent-commit-plan.json","utf8")); if (!Array.isArray(p) || p.length < 1 || p.length > 5) throw new Error("Commit plan must contain 1–5 groups"); for (const c of p) { if (!/^((fix|test|refactor):) .+/.test(c.message) || !Array.isArray(c.files) || !c.files.length) throw new Error("Invalid commit group"); }'
+          if [ -z "$(git status --porcelain --untracked-files=all)" ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cp .daily-agent-commit-plan.json "$RUNNER_TEMP/daily-agent-commit-plan.json"
+          git diff --binary HEAD > "$RUNNER_TEMP/daily-agent.patch"
+          git ls-files --others --exclude-standard -z | tar --null -T - -czf "$RUNNER_TEMP/daily-agent-untracked.tar.gz"
+          echo "has_changes=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload proposed changes
+        if: ${{ steps.patch.outputs.has_changes == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-agent-changes
+          path: |
+            ${{ runner.temp }}/daily-agent-commit-plan.json
+            ${{ runner.temp }}/daily-agent.patch
+            ${{ runner.temp }}/daily-agent-untracked.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: codex
+    if: ${{ needs.codex.outputs.has_changes == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout dev as PR base
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Download proposed changes
+        uses: actions/download-artifact@v4
+        with:
+          name: daily-agent-changes
+          path: proposal
+
+      - name: Apply changes and create independent commits
+        id: branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="ai/daily-maintenance-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git apply --binary proposal/daily-agent.patch
+          tar -xzf proposal/daily-agent-untracked.tar.gz
+          node -e 'const fs=require("fs"); const p=JSON.parse(fs.readFileSync("proposal/daily-agent-commit-plan.json","utf8")); for (const c of p) { const files=c.files; for (const f of files) if (!fs.existsSync(f)) throw new Error("Planned file does not exist: "+f); }'
+          node -e 'const fs=require("fs"); const p=JSON.parse(fs.readFileSync("proposal/daily-agent-commit-plan.json","utf8")); for (const c of p) { fs.writeFileSync(process.env.RUNNER_TEMP+"/daily-agent-group.json", JSON.stringify(c)); const {spawnSync}=require("child_process"); const r=spawnSync("git",["add","--",...c.files],{stdio:"inherit"}); if(r.status!==0) process.exit(r.status||1); const s=spawnSync("git",["diff","--cached","--quiet"]); if(s.status===0) throw new Error("Commit group contains no staged changes: "+c.message); const k=spawnSync("git",["commit","-m",c.message],{stdio:"inherit"}); if(k.status!==0) process.exit(k.status||1); }'
+          rm -f .daily-agent-commit-plan.json
+          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+            echo "Unplanned changes remain after planned commits; refusing to publish." >&2
+            git status --short
+            exit 1
+          fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies and validate
+        run: |
+          npm ci
+          npm run prisma:generate
+          npm run lint
+          npm test -- --runInBand
+          npm run build
+
+      - name: Push feature branch
+        run: git push --set-upstream origin "${{ steps.branch.outputs.branch }}"
+
+      - name: Open pull request into dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr create \
+            --base dev \
+            --head "${{ steps.branch.outputs.branch }}" \
+            --title "chore: daily AI maintenance" \
+            --body "## Daily AI maintenance proposal
+
+          This PR contains independently committed changes generated against `dev`.
+
+          - Review each commit and the full diff before merging.
+          - Validation checks run before publishing.
+          - No automatic merge is performed."
