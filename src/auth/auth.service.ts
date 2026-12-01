@@ -41,7 +41,8 @@ export class AuthService {
     await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.verificationToken.updateMany({ where: { id: row.id, status: 'ACTIVE', expiresAt: { gt: new Date() } }, data: { status: 'USED', usedAt: new Date() } });
       if (claimed.count !== 1) throw new BadRequestException('Verification token is invalid or expired');
-      await tx.user.update({ where: { id: row.userId }, data: { status: 'ACTIVE', accountVerifiedAt: new Date() } });
+      const activated = await tx.user.updateMany({ where: { id: row.userId, status: 'PENDING_VERIFICATION' }, data: { status: 'ACTIVE', accountVerifiedAt: new Date() } });
+      if (activated.count !== 1) throw new BadRequestException('Verification token is invalid or expired');
     });
     return { verified: true };
   }
