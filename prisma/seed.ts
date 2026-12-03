@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 const permissions = [
   ['tenant.read', 'View tenant context'], ['tenant.manage', 'Manage tenant settings'], ['membership.manage', 'Manage tenant memberships'],
-  ['branch.read', 'View branches'], ['subject.read', 'View subjects'], ['class.read', 'View classes'], ['examination.manage', 'Manage examinations'],
+  ['branch.read', 'View branches'], ['subject.read', 'View subjects'], ['subject.manage', 'Manage subjects'], ['class.read', 'View classes'], ['class.manage', 'Manage classes'], ['examination.manage', 'Manage examinations'],
   ['marking.manage', 'Manage marking tasks'], ['results.read', 'View results'], ['analytics.read', 'View analytics'],
 ] as const;
 const roles = [
