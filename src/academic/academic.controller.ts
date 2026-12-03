@@ -1,11 +1,9 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { IsUUID } from 'class-validator';
 import { AccessTokenGuard } from '../auth/auth.guard';
 import { WorkspaceGuard, type WorkspaceRequest } from '../tenants/tenant.guard';
 import { AcademicService } from './academic.service';
 import { CreateClassDto, CreateSubjectDto, UpdateClassDto, UpdateSubjectDto } from './academic.dto';
 
-class IdParamDto { @IsUUID('4') id!: string; }
 @Controller()
 @UseGuards(AccessTokenGuard, WorkspaceGuard)
 export class AcademicController {
