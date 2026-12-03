@@ -18,7 +18,7 @@ export class AcademicController {
   @Get('classes') @RequireWorkspacePermissions('class.read') classes(@Req() req: WorkspaceRequest, @Query('q') q?: string) { return this.academic.listClasses(req.workspace!.tenantId, q?.trim().slice(0, 100)); }
   @Post('classes') @RequireWorkspacePermissions('class.manage') createClass(@Req() req: WorkspaceRequest, @Body() dto: CreateClassDto) { return this.academic.createClass(req.workspace!.tenantId, dto); }
   @RequireAcademicPermission('class.manage')
-  @Patch('classes/:id') @RequireWorkspacePermissions('class.manage') updateClass(@Req() req: WorkspaceRequest, @Param('id') id: string, @Body() dto: UpdateClassDto) { return this.academic.updateClass(req.workspace!.tenantId, id, dto); }
+  @Patch('classes/:id') @RequireWorkspacePermissions('class.manage') updateClass(@Req() req: WorkspaceRequest, @Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @Body() dto: UpdateClassDto) { return this.academic.updateClass(req.workspace!.tenantId, id, dto); }
   @RequireAcademicPermission('class.manage')
-  @Delete('classes/:id') @RequireWorkspacePermissions('class.manage') archiveClass(@Req() req: WorkspaceRequest, @Param('id') id: string) { return this.academic.archiveClass(req.workspace!.tenantId, id); }
+  @Delete('classes/:id') @RequireWorkspacePermissions('class.manage') archiveClass(@Req() req: WorkspaceRequest, @Param('id', new ParseUUIDPipe({ version: '4' })) id: string) { return this.academic.archiveClass(req.workspace!.tenantId, id); }
 }
