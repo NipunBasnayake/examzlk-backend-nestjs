@@ -70,6 +70,11 @@ enum PlatformAssignmentStatus {
   REVOKED
 }
 
+enum AcademicEntityStatus {
+  ACTIVE
+  ARCHIVED
+}
+
 model User {
   id                  String                   @id @default(uuid()) @db.Uuid
   email               String?                  @unique
@@ -486,4 +491,55 @@ model AuditLog {
 
   @@index([tenantId, createdAt])
   @@index([actorUserId, createdAt])
+}
+
+
+model Subject {
+  id          String              @id @default(uuid()) @db.Uuid
+  tenantId    String              @db.Uuid
+  code        String              @db.VarChar(32)
+  name        String              @db.VarChar(120)
+  description String?             @db.VarChar(500)
+  status      AcademicEntityStatus @default(ACTIVE)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  classes     ClassSubject[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, status, name])
+}
+
+model AcademicClass {
+  id          String              @id @default(uuid()) @db.Uuid
+  tenantId    String              @db.Uuid
+  code        String              @db.VarChar(32)
+  name        String              @db.VarChar(120)
+  gradeLevel  Int?
+  academicYear Int?
+  description String?             @db.VarChar(500)
+  status      AcademicEntityStatus @default(ACTIVE)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subjects    ClassSubject[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, status, academicYear])
+}
+
+model ClassSubject {
+  id        String        @id @default(uuid()) @db.Uuid
+  tenantId  String        @db.Uuid
+  classId   String        @db.Uuid
+  subjectId String        @db.Uuid
+  createdAt DateTime      @default(now())
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  academicClass AcademicClass @relation(fields: [tenantId, classId], references: [tenantId, id], onDelete: Cascade)
+  subject   Subject       @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, classId, subjectId])
+  @@index([tenantId, subjectId])
 }
