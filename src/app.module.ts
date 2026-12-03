@@ -9,5 +9,6 @@ import { AuthModule } from './auth/auth.module';
 import { TenantModule } from './tenants/tenant.module';
 import { InvitationModule } from './invitations/invitation.module';
 import { SecurityModule } from './security/security.module';
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnvironment }), DatabaseModule, SecurityModule, HealthModule, AuthModule, TenantModule, InvitationModule], controllers: [AppController] })
+import { AcademicModule } from './academic/academic.module';
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnvironment }), DatabaseModule, SecurityModule, HealthModule, AuthModule, TenantModule, InvitationModule, AcademicModule], controllers: [AppController] })
 export class AppModule {}
