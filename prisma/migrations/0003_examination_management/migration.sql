@@ -65,3 +65,9 @@ ALTER TABLE "ExaminationClass" ADD CONSTRAINT "ExaminationClass_tenantId_examina
 ALTER TABLE "ExaminationClass" ADD CONSTRAINT "ExaminationClass_tenantId_classId_fkey" FOREIGN KEY ("tenantId", "classId") REFERENCES "AcademicClass"("tenantId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "ExaminationSession" ADD CONSTRAINT "ExaminationSession_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ExaminationSession" ADD CONSTRAINT "ExaminationSession_tenantId_examinationSubjectId_fkey" FOREIGN KEY ("tenantId", "examinationSubjectId") REFERENCES "ExaminationSubject"("tenantId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "ExaminationSubject"
+  ADD CONSTRAINT "ExaminationSubject_marks_check" CHECK ("maxMarks" > 0 AND "passMarks" >= 0 AND "passMarks" <= "maxMarks"),
+  ADD CONSTRAINT "ExaminationSubject_duration_check" CHECK ("durationMinutes" > 0);
+ALTER TABLE "ExaminationSession"
+  ADD CONSTRAINT "ExaminationSession_time_range_check" CHECK ("endsAt" > "startsAt");
