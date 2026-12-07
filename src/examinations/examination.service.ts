@@ -37,16 +37,25 @@ export class ExaminationService {
     await this.requireEditable(tenantId, id);
     this.validateSubjects(dto.subjects);
     await this.assertReferences(tenantId, dto.subjects.map(s => s.subjectId), dto.classIds);
+    const [existingSubjects, scheduledSessions] = await Promise.all([
+      this.prisma.examinationSubject.findMany({ where: { tenantId, examinationId: id }, select: { id: true, subjectId: true } }),
+      this.prisma.examinationSession.count({ where: { tenantId, examinationSubject: { examinationId: id }, status: 'SCHEDULED' } }),
+    ]);
+    const incomingIds = new Set(dto.subjects.map(s => s.subjectId));
+    if (scheduledSessions && existingSubjects.some(s => !incomingIds.has(s.subjectId))) {
+      throw new ConflictException('Cancel scheduled sessions before removing their subjects');
+    }
     await this.prisma.$transaction(async tx => {
-      await tx.examinationSubject.deleteMany({ where: { tenantId, examinationId: id, sessions: { none: { status: 'SCHEDULED' } } } });
-      const existingSessions = await tx.examinationSession.count({ where: { tenantId, examinationSubject: { examinationId: id }, status: 'SCHEDULED' } });
-      if (existingSessions) {
-        const existingSubjectIds = await tx.examinationSubject.findMany({ where: { tenantId, examinationId: id }, select: { subjectId: true } });
-        const incoming = new Set(dto.subjects.map(s => s.subjectId));
-        if (existingSubjectIds.some(s => !incoming.has(s.subjectId))) throw new ConflictException('Cancel scheduled sessions before removing their subjects');
-        await tx.examinationSubject.deleteMany({ where: { tenantId, examinationId: id } });
+      for (const [displayOrder, subject] of dto.subjects.entries()) {
+        const existing = existingSubjects.find(item => item.subjectId === subject.subjectId);
+        if (existing) {
+          await tx.examinationSubject.update({ where: { id: existing.id }, data: { maxMarks: subject.maxMarks, passMarks: subject.passMarks, durationMinutes: subject.durationMinutes, displayOrder } });
+        } else {
+          await tx.examinationSubject.create({ data: { tenantId, examinationId: id, subjectId: subject.subjectId, maxMarks: subject.maxMarks, passMarks: subject.passMarks, durationMinutes: subject.durationMinutes, displayOrder } });
+        }
       }
-      await tx.examinationSubject.createMany({ data: dto.subjects.map((s, displayOrder) => ({ tenantId, examinationId: id, subjectId: s.subjectId, maxMarks: s.maxMarks, passMarks: s.passMarks, durationMinutes: s.durationMinutes, displayOrder })) });
+      const removed = existingSubjects.filter(s => !incomingIds.has(s.subjectId));
+      if (removed.length) await tx.examinationSubject.deleteMany({ where: { tenantId, id: { in: removed.map(s => s.id) } } });
       await tx.examinationClass.deleteMany({ where: { tenantId, examinationId: id } });
       if (dto.classIds.length) await tx.examinationClass.createMany({ data: dto.classIds.map(classId => ({ tenantId, examinationId: id, classId })) });
     });
