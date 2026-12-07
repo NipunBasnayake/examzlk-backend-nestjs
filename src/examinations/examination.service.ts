@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ExaminationStatus, ExaminationSessionStatus } from '@prisma/client';
+import { ExaminationStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { ConfigureExaminationDto, CreateExaminationDto, CreateSessionDto, UpdateExaminationDto, UpdateSessionDto } from './examination.dto';
 
@@ -22,6 +22,7 @@ export class ExaminationService {
   }
   async create(tenantId: string, dto: CreateExaminationDto) {
     this.validateSubjects(dto.subjects);
+    if (!dto.classIds.length) throw new BadRequestException('Select at least one class');
     await this.assertReferences(tenantId, dto.subjects.map(s => s.subjectId), dto.classIds);
     try {
       const created = await this.prisma.examination.create({ data: { tenantId, title: dto.title.trim(), type: dto.type, academicYear: dto.academicYear, term: dto.term?.trim() || null, description: dto.description?.trim() || null, subjects: { create: dto.subjects.map((s, displayOrder) => ({ tenantId, subjectId: s.subjectId, maxMarks: s.maxMarks, passMarks: s.passMarks, durationMinutes: s.durationMinutes, displayOrder })) }, classes: { create: dto.classIds.map(classId => ({ tenantId, classId })) } } });
@@ -37,12 +38,13 @@ export class ExaminationService {
     await this.requireEditable(tenantId, id);
     this.validateSubjects(dto.subjects);
     await this.assertReferences(tenantId, dto.subjects.map(s => s.subjectId), dto.classIds);
-    const [existingSubjects, scheduledSessions] = await Promise.all([
+    if (!dto.classIds.length) throw new BadRequestException('Select at least one class');
+    const [existingSubjects, anySessions] = await Promise.all([
       this.prisma.examinationSubject.findMany({ where: { tenantId, examinationId: id }, select: { id: true, subjectId: true } }),
-      this.prisma.examinationSession.count({ where: { tenantId, examinationSubject: { examinationId: id }, status: 'SCHEDULED' } }),
+      this.prisma.examinationSession.count({ where: { tenantId, examinationSubject: { examinationId: id } } }),
     ]);
     const incomingIds = new Set(dto.subjects.map(s => s.subjectId));
-    if (scheduledSessions && existingSubjects.some(s => !incomingIds.has(s.subjectId))) {
+    if (anySessions && existingSubjects.some(s => !incomingIds.has(s.subjectId))) {
       throw new ConflictException('Cancel scheduled sessions before removing their subjects');
     }
     await this.prisma.$transaction(async tx => {
@@ -63,6 +65,8 @@ export class ExaminationService {
   }
   async archive(tenantId: string, id: string) {
     await this.requireEditable(tenantId, id);
+    const scheduled = await this.prisma.examinationSession.count({ where: { tenantId, examinationSubject: { examinationId: id }, status: 'SCHEDULED' } });
+    if (scheduled) throw new ConflictException('Cancel scheduled sessions before archiving this examination');
     return this.prisma.examination.update({ where: { id }, data: { status: 'ARCHIVED' } });
   }
   async createSession(tenantId: string, examinationId: string, dto: CreateSessionDto) {
@@ -71,8 +75,8 @@ export class ExaminationService {
     if (!subject) throw new NotFoundException('Examination subject not found');
     const startsAt = new Date(dto.startsAt), endsAt = new Date(dto.endsAt);
     if (endsAt <= startsAt) throw new BadRequestException('Session end must be after its start');
-    const clash = await this.prisma.examinationSession.findFirst({ where: { tenantId, status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } } });
-    if (clash) throw new ConflictException('This time overlaps another scheduled examination session');
+    const clash = dto.venue?.trim() ? await this.prisma.examinationSession.findFirst({ where: { tenantId, venue: dto.venue.trim(), status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } } }) : null;
+    if (clash) throw new ConflictException('This venue is already booked during the selected time');
     const session = await this.prisma.examinationSession.create({ data: { tenantId, examinationSubjectId: subject.id, startsAt, endsAt, venue: dto.venue?.trim() || null, instructions: dto.instructions?.trim() || null } });
     await this.prisma.examination.update({ where: { id: examinationId }, data: { status: 'SCHEDULED' } });
     return session;
@@ -84,11 +88,13 @@ export class ExaminationService {
     const startsAt = dto.startsAt ? new Date(dto.startsAt) : current.startsAt;
     const endsAt = dto.endsAt ? new Date(dto.endsAt) : current.endsAt;
     if (endsAt <= startsAt) throw new BadRequestException('Session end must be after its start');
-    const clash = await this.prisma.examinationSession.findFirst({ where: { id: { not: sessionId }, tenantId, status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } } });
-    if (clash) throw new ConflictException('This time overlaps another scheduled examination session');
+    const venue = dto.venue === undefined ? current.venue : dto.venue.trim() || null;
+    const clash = venue ? await this.prisma.examinationSession.findFirst({ where: { id: { not: sessionId }, tenantId, venue, status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } } }) : null;
+    if (clash) throw new ConflictException('This venue is already booked during the selected time');
     return this.prisma.examinationSession.update({ where: { id: sessionId }, data: { startsAt, endsAt, venue: dto.venue?.trim(), instructions: dto.instructions?.trim() } });
   }
   async cancelSession(tenantId: string, examinationId: string, sessionId: string) {
+    await this.requireEditable(tenantId, examinationId);
     const current = await this.prisma.examinationSession.findFirst({ where: { id: sessionId, tenantId, examinationSubject: { examinationId }, status: 'SCHEDULED' } });
     if (!current) throw new NotFoundException('Scheduled session not found');
     return this.prisma.examinationSession.update({ where: { id: sessionId }, data: { status: 'CANCELLED' } });
