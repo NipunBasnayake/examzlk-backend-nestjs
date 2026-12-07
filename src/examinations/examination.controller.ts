@@ -12,7 +12,8 @@ export class ExaminationController {
   constructor(private readonly examinations: ExaminationService) {}
   @Get() @RequireWorkspacePermissions('examination.read') list(@Req() req: WorkspaceRequest, @Query('q') q?: string, @Query('status') status?: ExaminationStatus, @Query('year') year?: string) {
     const parsedYear = year && /^20\\d{2}$/.test(year) ? Number(year) : undefined;
-    return this.examinations.list(req.workspace!.tenantId, { q: q?.trim().slice(0, 100), status, year: parsedYear });
+    const validStatus = status && Object.values(ExaminationStatus).includes(status) ? status : undefined;
+    return this.examinations.list(req.workspace!.tenantId, { q: q?.trim().slice(0, 100), status: validStatus, year: parsedYear });
   }
   @Get(':id') @RequireWorkspacePermissions('examination.read') get(@Req() req: WorkspaceRequest, @Param('id', new ParseUUIDPipe({ version: '4' })) id: string) { return this.examinations.get(req.workspace!.tenantId, id); }
   @Post() @RequireWorkspacePermissions('examination.manage') create(@Req() req: WorkspaceRequest, @Body() dto: CreateExaminationDto) { return this.examinations.create(req.workspace!.tenantId, dto); }
