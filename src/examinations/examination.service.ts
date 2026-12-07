@@ -25,7 +25,12 @@ export class ExaminationService {
     if (!dto.classIds.length) throw new BadRequestException('Select at least one class');
     await this.assertReferences(tenantId, dto.subjects.map(s => s.subjectId), dto.classIds);
     try {
-      const created = await this.prisma.examination.create({ data: { tenantId, title: dto.title.trim(), type: dto.type, academicYear: dto.academicYear, term: dto.term?.trim() || null, description: dto.description?.trim() || null, subjects: { create: dto.subjects.map((s, displayOrder) => ({ tenantId, subjectId: s.subjectId, maxMarks: s.maxMarks, passMarks: s.passMarks, durationMinutes: s.durationMinutes, displayOrder })) }, classes: { create: dto.classIds.map(classId => ({ tenantId, classId })) } } });
+      const created = await this.prisma.$transaction(async tx => {
+        const examination = await tx.examination.create({ data: { tenantId, title: dto.title.trim(), type: dto.type, academicYear: dto.academicYear, term: dto.term?.trim() || null, description: dto.description?.trim() || null } });
+        await tx.examinationSubject.createMany({ data: dto.subjects.map((s, displayOrder) => ({ tenantId, examinationId: examination.id, subjectId: s.subjectId, maxMarks: s.maxMarks, passMarks: s.passMarks, durationMinutes: s.durationMinutes, displayOrder })) });
+        await tx.examinationClass.createMany({ data: dto.classIds.map(classId => ({ tenantId, examinationId: examination.id, classId })) });
+        return examination;
+      });
       return this.get(tenantId, created.id);
     } catch (error) { if (this.isUnique(error)) throw new ConflictException('A duplicate subject was selected'); throw error; }
   }
