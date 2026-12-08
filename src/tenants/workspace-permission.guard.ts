@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { WorkspaceRequest } from '../tenants/tenant.guard';
+import type { WorkspaceRequest } from './tenant.guard';
 
 const WORKSPACE_PERMISSIONS_KEY = 'workspacePermissions';
 export const RequireWorkspacePermissions = (...permissions: string[]) => SetMetadata(WORKSPACE_PERMISSIONS_KEY, permissions);
