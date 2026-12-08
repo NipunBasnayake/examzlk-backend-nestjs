@@ -75,6 +75,28 @@ enum AcademicEntityStatus {
   ARCHIVED
 }
 
+enum ExaminationStatus {
+  DRAFT
+  SCHEDULED
+  COMPLETED
+  ARCHIVED
+}
+
+enum ExaminationType {
+  TERM_TEST
+  MONTHLY_TEST
+  MODEL_PAPER
+  MOCK_EXAM
+  FINAL_EXAM
+  OTHER
+}
+
+enum ExaminationSessionStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
 
 model User {
   id                  String                   @id @default(uuid()) @db.Uuid
@@ -147,6 +169,10 @@ model Tenant {
   subjects           Subject[]
   classes            AcademicClass[]
   classSubjects      ClassSubject[]
+  examinations       Examination[]
+  examinationSubjects ExaminationSubject[]
+  examinationClasses ExaminationClass[]
+  examinationSessions ExaminationSession[]
   securityEvents    SecurityEvent[]
   auditLogs         AuditLog[]
 }
@@ -508,6 +534,7 @@ model Subject {
   updatedAt   DateTime             @updatedAt
   tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   classes     ClassSubject[]
+  examinationSubjects ExaminationSubject[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -527,6 +554,7 @@ model AcademicClass {
   updatedAt    DateTime             @updatedAt
   tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subjects     ClassSubject[]
+  examinations ExaminationClass[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -545,4 +573,75 @@ model ClassSubject {
 
   @@unique([tenantId, classId, subjectId])
   @@index([tenantId, subjectId])
+}
+
+
+model Examination {
+  id           String            @id @default(uuid()) @db.Uuid
+  tenantId     String            @db.Uuid
+  title        String            @db.VarChar(160)
+  type         ExaminationType   @default(TERM_TEST)
+  academicYear Int
+  term         String?           @db.VarChar(40)
+  description  String?           @db.VarChar(1000)
+  status       ExaminationStatus @default(DRAFT)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subjects     ExaminationSubject[]
+  classes      ExaminationClass[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, academicYear])
+  @@index([tenantId, createdAt])
+}
+
+model ExaminationSubject {
+  id           String       @id @default(uuid()) @db.Uuid
+  tenantId     String       @db.Uuid
+  examinationId String      @db.Uuid
+  subjectId    String       @db.Uuid
+  maxMarks     Int          @default(100)
+  passMarks    Int          @default(40)
+  durationMinutes Int       @default(60)
+  displayOrder Int          @default(0)
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  examination  Examination  @relation(fields: [tenantId, examinationId], references: [tenantId, id], onDelete: Cascade)
+  subject      Subject      @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  sessions     ExaminationSession[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, examinationId, subjectId])
+  @@index([tenantId, subjectId])
+}
+
+model ExaminationClass {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @db.Uuid
+  examinationId String          @db.Uuid
+  classId       String          @db.Uuid
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  examination   Examination     @relation(fields: [tenantId, examinationId], references: [tenantId, id], onDelete: Cascade)
+  academicClass AcademicClass   @relation(fields: [tenantId, classId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, examinationId, classId])
+  @@index([tenantId, classId])
+}
+
+model ExaminationSession {
+  id                     String                   @id @default(uuid()) @db.Uuid
+  tenantId               String                   @db.Uuid
+  examinationSubjectId   String                   @db.Uuid
+  startsAt               DateTime
+  endsAt                 DateTime
+  venue                  String?                  @db.VarChar(160)
+  instructions           String?                  @db.VarChar(1000)
+  status                 ExaminationSessionStatus @default(SCHEDULED)
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  tenant                 Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  examinationSubject     ExaminationSubject       @relation(fields: [tenantId, examinationSubjectId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, startsAt, status])
+  @@index([tenantId, examinationSubjectId])
 }
