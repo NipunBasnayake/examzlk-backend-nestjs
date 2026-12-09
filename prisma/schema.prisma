@@ -726,7 +726,7 @@ model Question {
   updatedAt       DateTime           @updatedAt
   tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subject         Subject            @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
-  topic           Topic?             @relation(fields: [tenantId, topicId], references: [tenantId, id], onDelete: SetNull)
+  topic           Topic?             @relation(fields: [tenantId, topicId], references: [tenantId, id], onDelete: Restrict)
   options         QuestionOption[]
   answer          QuestionAnswer?
   versions        QuestionVersion[]
