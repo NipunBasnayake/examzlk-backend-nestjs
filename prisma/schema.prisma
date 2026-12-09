@@ -199,8 +199,6 @@ model Tenant {
   classSubjects      ClassSubject[]
   examinations       Examination[]
   examinationSubjects ExaminationSubject[]
-  topics Topic[]
-  questions Question[]
   examinationClasses ExaminationClass[]
   examinationSessions ExaminationSession[]
   topics Topic[]
@@ -574,6 +572,8 @@ model Subject {
   tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   classes     ClassSubject[]
   examinationSubjects ExaminationSubject[]
+  topics Topic[]
+  questions Question[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
