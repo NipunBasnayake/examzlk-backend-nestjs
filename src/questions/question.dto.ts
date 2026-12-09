@@ -64,3 +64,7 @@ export class QuestionListQueryDto {
   @Type(() => Number) @IsOptional() @IsInt() @Min(1) page = 1;
   @Type(() => Number) @IsOptional() @IsInt() @Min(1) @Max(100) limit = 20;
 }
+
+export class ImportQuestionsDto {
+  @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => CreateQuestionDto) questions!: CreateQuestionDto[];
+}

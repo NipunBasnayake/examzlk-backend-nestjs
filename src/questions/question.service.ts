@@ -35,6 +35,28 @@ export class QuestionService {
     return { items, page, limit, total, totalPages: Math.ceil(total / limit) };
   }
 
+
+  async importMany(tenantId: string, userId: string, questions: CreateQuestionDto[]) {
+    const results: Array<{ row: number; id?: string; code: string; error?: string }> = [];
+    for (const [index, question] of questions.entries()) {
+      try {
+        const created = await this.create(tenantId, userId, question);
+        results.push({ row: index + 1, id: created.id, code: created.code });
+      } catch (error) {
+        results.push({ row: index + 1, code: question.code, error: error instanceof Error ? error.message : 'Import failed' });
+      }
+    }
+    return { total: questions.length, imported: results.filter(item => item.id).length, failed: results.filter(item => item.error).length, results };
+  }
+
+  async exportQuestions(tenantId: string, filters: Pick<QuestionListQueryDto, 'subjectId' | 'topicId' | 'type' | 'difficulty' | 'status'>) {
+    return this.prisma.question.findMany({
+      where: { tenantId, status: filters.status ?? { not: 'ARCHIVED' }, ...(filters.subjectId ? { subjectId: filters.subjectId } : {}), ...(filters.topicId ? { topicId: filters.topicId } : {}), ...(filters.type ? { type: filters.type } : {}), ...(filters.difficulty ? { difficulty: filters.difficulty } : {}) },
+      include: { subject: { select: { code: true, name: true } }, topic: { select: { name: true } }, options: { orderBy: { displayOrder: 'asc' } }, tags: { include: { tag: { select: { name: true } } } } },
+      orderBy: [{ subjectId: 'asc' }, { code: 'asc' }], take: 1000,
+    });
+  }
+
   async get(tenantId: string, id: string) {
     const item = await this.prisma.question.findFirst({ where: { tenantId, id, status: { not: 'ARCHIVED' } }, include: questionInclude });
     if (!item) throw new NotFoundException('Question not found');
