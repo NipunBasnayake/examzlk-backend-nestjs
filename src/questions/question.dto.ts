@@ -37,10 +37,10 @@ export class UpdateQuestionDto {
   @IsOptional() @IsEnum(QuestionType) type?: QuestionType;
   @IsOptional() @IsEnum(QuestionDifficulty) difficulty?: QuestionDifficulty;
   @IsOptional() @IsObject() stem?: Record<string, unknown>;
-  @IsOptional() @IsObject() explanation?: Record<string, unknown> | null;
+  @IsOptional() @IsObject() explanation?: Record<string, unknown>;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @ArrayUnique((option: QuestionOptionDto) => option.optionKey) @ValidateNested({ each: true }) @Type(() => QuestionOptionDto) options?: QuestionOptionDto[];
   @IsOptional() @IsObject() answerKey?: Record<string, unknown>;
-  @IsOptional() @IsObject() markingScheme?: Record<string, unknown> | null;
+  @IsOptional() @IsObject() markingScheme?: Record<string, unknown>;
   @IsOptional() @IsArray() @ArrayMaxSize(12) @ArrayUnique() @IsString({ each: true }) tags?: string[];
 }
 export class ReviewQuestionDto {

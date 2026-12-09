@@ -76,7 +76,7 @@ export class QuestionService {
         if (dto.options?.length) await tx.questionOption.createMany({ data: dto.options.map(option => ({ tenantId, questionId: created.id, optionKey: option.optionKey, content: option.content as Prisma.InputJsonValue, displayOrder: option.displayOrder })) });
         await tx.questionAnswer.create({ data: { tenantId, questionId: created.id, answerKey: dto.answerKey as Prisma.InputJsonValue, explanation: dto.explanation as Prisma.InputJsonValue | undefined, markingScheme: dto.markingScheme as Prisma.InputJsonValue | undefined } });
         await this.replaceTags(tx, tenantId, created.id, dto.tags ?? []);
-        await tx.questionVersion.create({ data: { tenantId, questionId: created.id, version: 1, createdByUserId: userId, snapshot: this.snapshot(dto) as Prisma.InputJsonValue } });
+        await tx.questionVersion.create({ data: { tenantId, questionId: created.id, version: 1, createdByUserId: userId, snapshot: this.snapshot(dto) as unknown as Prisma.InputJsonValue } });
         return created;
       });
       return this.get(tenantId, question.id);
@@ -92,24 +92,25 @@ export class QuestionService {
     this.validateContent(nextType, currentOptions as Array<{ optionKey: string }>, nextAnswer);
     if (dto.topicId !== undefined) await this.assertReferences(tenantId, current.subjectId, dto.topicId ?? undefined);
     const updated = await this.prisma.$transaction(async tx => {
-      const oldAnswer = await tx.questionAnswer.findUnique({ where: { tenantId_questionId: { tenantId, questionId: id } } });
-      const oldOptions = await tx.questionOption.findMany({ where: { tenantId, questionId: id }, orderBy: { displayOrder: 'asc' } });
-      const oldTags = await tx.questionTagAssignment.findMany({ where: { tenantId, questionId: id }, include: { tag: true } });
-      const oldSnapshot = { code: current.code, type: current.type, difficulty: current.difficulty, status: current.status, stem: current.stem, explanation: current.explanation, options: oldOptions, answer: oldAnswer, tags: oldTags.map(t => t.tag.name) };
-      await tx.questionVersion.create({ data: { tenantId, questionId: id, version: current.version, createdByUserId: userId, snapshot: oldSnapshot as Prisma.InputJsonValue } });
       await tx.question.update({ where: { id }, data: {
         code: dto.code?.trim().toUpperCase(), topicId: dto.topicId === undefined ? undefined : dto.topicId,
         type: dto.type, difficulty: dto.difficulty, stem: dto.stem as Prisma.InputJsonValue | undefined,
-        explanation: dto.explanation as Prisma.InputJsonValue | null | undefined,
+        explanation: dto.explanation as Prisma.InputJsonValue | undefined,
         version: { increment: 1 }, status: 'DRAFT',
       } });
       if (dto.options) {
         await tx.questionOption.deleteMany({ where: { tenantId, questionId: id } });
         if (dto.options.length) await tx.questionOption.createMany({ data: dto.options.map(option => ({ tenantId, questionId: id, optionKey: option.optionKey, content: option.content as Prisma.InputJsonValue, displayOrder: option.displayOrder })) });
       }
-      await tx.questionAnswer.upsert({ where: { tenantId_questionId: { tenantId, questionId: id } }, create: { tenantId, questionId: id, answerKey: nextAnswer as Prisma.InputJsonValue, explanation: dto.explanation as Prisma.InputJsonValue | undefined, markingScheme: dto.markingScheme as Prisma.InputJsonValue | undefined }, update: { answerKey: nextAnswer as Prisma.InputJsonValue, explanation: dto.explanation as Prisma.InputJsonValue | null | undefined, markingScheme: dto.markingScheme as Prisma.InputJsonValue | null | undefined } });
+      await tx.questionAnswer.upsert({ where: { tenantId_questionId: { tenantId, questionId: id } }, create: { tenantId, questionId: id, answerKey: nextAnswer as Prisma.InputJsonValue, explanation: dto.explanation as Prisma.InputJsonValue | undefined, markingScheme: dto.markingScheme as Prisma.InputJsonValue | undefined }, update: { answerKey: nextAnswer as Prisma.InputJsonValue, explanation: dto.explanation as Prisma.InputJsonValue | undefined, markingScheme: dto.markingScheme as Prisma.InputJsonValue | undefined } });
       if (dto.tags) await this.replaceTags(tx, tenantId, id, dto.tags);
-      return tx.question.findFirstOrThrow({ where: { tenantId, id }, select: { id: true } });
+      const saved = await tx.question.findFirstOrThrow({ where: { tenantId, id }, include: { options: { orderBy: { displayOrder: 'asc' } }, answer: true, tags: { include: { tag: true } } } });
+      await tx.questionVersion.create({ data: { tenantId, questionId: id, version: saved.version, createdByUserId: userId, snapshot: {
+        code: saved.code, type: saved.type, difficulty: saved.difficulty, stem: saved.stem,
+        explanation: saved.explanation, options: saved.options, answerKey: saved.answer?.answerKey ?? {},
+        markingScheme: saved.answer?.markingScheme ?? null, tags: saved.tags.map(item => item.tag.name),
+      } as Prisma.InputJsonValue } });
+      return { id: saved.id };
     });
     return this.get(tenantId, updated.id);
   }
@@ -190,7 +191,7 @@ export class QuestionService {
   }
   private validateContent(type: QuestionType, options: Array<{ optionKey: string }>, answerKey: Record<string, unknown>) {
     if (!answerKey || typeof answerKey !== 'object' || Array.isArray(answerKey)) throw new BadRequestException('Answer key must be an object');
-    if ([QuestionType.MCQ_SINGLE, QuestionType.MCQ_MULTIPLE].includes(type)) {
+    if (type === QuestionType.MCQ_SINGLE || type === QuestionType.MCQ_MULTIPLE) {
       if (options.length < 2) throw new BadRequestException('Multiple-choice questions require at least two options');
       const keys = new Set(options.map(option => option.optionKey));
       const correct = answerKey.correctOptionKeys;

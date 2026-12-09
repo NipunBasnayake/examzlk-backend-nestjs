@@ -47,7 +47,7 @@ export class QuestionController {
   }
 
   @Get(':id/versions')
-  @RequireWorkspacePermissions('question.review')
+  @RequireWorkspacePermissions('question.review', 'question.answer.read')
   versions(@Req() req: WorkspaceRequest, @Param('id', new ParseUUIDPipe({ version: '4' })) id: string) {
     return this.questions.versions(req.workspace!.tenantId, id);
   }
