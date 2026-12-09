@@ -97,6 +97,34 @@ enum ExaminationSessionStatus {
   COMPLETED
 }
 
+enum QuestionType {
+  MCQ_SINGLE
+  MCQ_MULTIPLE
+  TRUE_FALSE
+  SHORT_ANSWER
+  STRUCTURED
+  ESSAY
+}
+
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum QuestionStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum QuestionReviewDecision {
+  APPROVED
+  REJECTED
+}
+
 
 model User {
   id                  String                   @id @default(uuid()) @db.Uuid
@@ -171,8 +199,19 @@ model Tenant {
   classSubjects      ClassSubject[]
   examinations       Examination[]
   examinationSubjects ExaminationSubject[]
+  topics Topic[]
+  questions Question[]
   examinationClasses ExaminationClass[]
   examinationSessions ExaminationSession[]
+  topics Topic[]
+  questions Question[]
+  questionAnswers QuestionAnswer[]
+  questionOptions QuestionOption[]
+  questionVersions QuestionVersion[]
+  questionAssets QuestionAsset[]
+  questionTags QuestionTag[]
+  questionTagAssignments QuestionTagAssignment[]
+  questionReviews QuestionReview[]
   securityEvents    SecurityEvent[]
   auditLogs         AuditLog[]
 }
@@ -644,4 +683,157 @@ model ExaminationSession {
 
   @@index([tenantId, startsAt, status])
   @@index([tenantId, examinationSubjectId])
+}
+
+
+model Topic {
+  id          String               @id @default(uuid()) @db.Uuid
+  tenantId    String               @db.Uuid
+  subjectId   String               @db.Uuid
+  parentId    String?              @db.Uuid
+  name        String               @db.VarChar(120)
+  slug        String               @db.VarChar(140)
+  description String?              @db.VarChar(500)
+  status      AcademicEntityStatus @default(ACTIVE)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subject     Subject              @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Cascade)
+  parent      Topic?               @relation("TopicTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict)
+  children    Topic[]              @relation("TopicTree")
+  questions   Question[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, subjectId, slug])
+  @@index([tenantId, subjectId, status])
+  @@index([tenantId, parentId])
+}
+
+model Question {
+  id              String             @id @default(uuid()) @db.Uuid
+  tenantId        String             @db.Uuid
+  subjectId       String             @db.Uuid
+  topicId         String?            @db.Uuid
+  createdByUserId String             @db.Uuid
+  code            String             @db.VarChar(48)
+  type            QuestionType
+  difficulty      QuestionDifficulty @default(MEDIUM)
+  status          QuestionStatus     @default(DRAFT)
+  stem            Json
+  explanation     Json?
+  version         Int                @default(1)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subject         Subject            @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  topic           Topic?             @relation(fields: [tenantId, topicId], references: [tenantId, id], onDelete: SetNull)
+  options         QuestionOption[]
+  answer          QuestionAnswer?
+  versions        QuestionVersion[]
+  assets          QuestionAsset[]
+  tags            QuestionTagAssignment[]
+  reviews         QuestionReview[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, status, subjectId, createdAt])
+  @@index([tenantId, topicId, difficulty])
+  @@index([tenantId, type, difficulty])
+}
+
+model QuestionOption {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  questionId  String   @db.Uuid
+  optionKey   String   @db.VarChar(24)
+  content     Json
+  displayOrder Int     @default(0)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question    Question @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, questionId, optionKey])
+  @@index([tenantId, questionId, displayOrder])
+}
+
+model QuestionAnswer {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @db.Uuid
+  questionId    String   @db.Uuid
+  answerKey     Json
+  explanation   Json?
+  markingScheme Json?
+  updatedAt     DateTime @updatedAt
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question      Question @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, questionId])
+}
+
+model QuestionVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @db.Uuid
+  questionId    String   @db.Uuid
+  version       Int
+  snapshot      Json
+  createdByUserId String @db.Uuid
+  createdAt     DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question      Question @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, questionId, version])
+  @@index([tenantId, questionId, createdAt])
+}
+
+model QuestionAsset {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  questionId  String   @db.Uuid
+  storageKey  String   @db.VarChar(500)
+  fileName    String   @db.VarChar(255)
+  mimeType    String   @db.VarChar(120)
+  sizeBytes   Int
+  altText     String?  @db.VarChar(300)
+  createdAt   DateTime @default(now())
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question    Question @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, questionId])
+}
+
+model QuestionTag {
+  id        String                  @id @default(uuid()) @db.Uuid
+  tenantId  String                  @db.Uuid
+  name      String                  @db.VarChar(48)
+  createdAt DateTime                @default(now())
+  tenant    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  questions QuestionTagAssignment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+}
+
+model QuestionTagAssignment {
+  tenantId   String       @db.Uuid
+  questionId String       @db.Uuid
+  tagId      String       @db.Uuid
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question   Question     @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
+  tag        QuestionTag  @relation(fields: [tenantId, tagId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, questionId, tagId])
+  @@index([tenantId, tagId])
+}
+
+model QuestionReview {
+  id           String                  @id @default(uuid()) @db.Uuid
+  tenantId     String                  @db.Uuid
+  questionId   String                  @db.Uuid
+  reviewerUserId String                @db.Uuid
+  decision     QuestionReviewDecision
+  comments     String?                 @db.VarChar(2000)
+  createdAt    DateTime                @default(now())
+  tenant       Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question     Question                @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, questionId, createdAt])
 }
