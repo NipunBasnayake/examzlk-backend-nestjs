@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { randomUUID } from 'crypto';
+import type { NextFunction, Request, Response } from 'express';
 function configSafeProduction() { return process.env.NODE_ENV === 'production'; }
 function configTrustProxy() { return process.env.TRUST_PROXY === 'true'; }
 async function bootstrap() {
@@ -13,7 +14,7 @@ async function bootstrap() {
   app.use(cookieParser());
   const expressApp = app.getHttpAdapter().getInstance();
   expressApp.set('trust proxy', configTrustProxy());
-  app.use((request: any, response: any, next: () => void) => {
+  app.use((request: Request & { requestId?: string }, response: Response, next: NextFunction) => {
     const supplied = request.headers['x-request-id'];
     const requestId = typeof supplied === 'string' && /^[a-zA-Z0-9._:-]{8,100}$/.test(supplied) ? supplied : randomUUID();
     request.requestId = requestId;
@@ -24,7 +25,7 @@ async function bootstrap() {
     response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     response.setHeader('Cross-Origin-Resource-Policy', 'same-site');
     response.setHeader('Content-Security-Policy', \"default-src 'none'; frame-ancestors 'none'; base-uri 'none'\");
-    if (configSafeProduction()) response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    if (configSafeProduction()) response.setHeader('Strict-Transport-Security', 'max-age=31536000');
     next();
   });
   const config = app.get(ConfigService);

@@ -66,7 +66,7 @@ export class AuthService {
       await this.audit?.recordSecurity({ userId: user?.id, type: 'AUTH_LOGIN_FAILED', severity: 'MEDIUM', correlationId: meta.requestId, metadata: { identifierHash: identityHash } });
       throw new UnauthorizedException('Invalid credentials');
     }
-    if (user.status === 'PENDING_VERIFICATION') throw new UnauthorizedException('Account verification required');
+    if (user.status === 'PENDING_VERIFICATION') { await this.audit?.recordSecurity({ userId: user.id, type: 'AUTH_LOGIN_UNVERIFIED', severity: 'LOW', correlationId: meta.requestId }); throw new UnauthorizedException('Account verification required'); }
     await this.prisma.userCredential.update({ where: { id: credential.id }, data: { lastUsedAt: new Date() } });
     await this.audit?.recordSecurity({ userId: user.id, type: 'AUTH_LOGIN_SUCCEEDED', severity: 'LOW', correlationId: meta.requestId, metadata: { ipAddress: meta.ip ?? null } });
     return this.issueSession(user.id, user.sessionVersion, meta);
@@ -79,12 +79,12 @@ export class AuthService {
   private async rotateNew(sessionId: string, familyId: string, userId: string, sessionVersion: number) {
     const raw = randomBytes(48).toString('base64url'); const keyVersion = this.config.get<number>('jwt.refreshKeyVersion', 1); const refreshSecret = this.config.getOrThrow<string>('jwt.refreshSecret');
     await this.prisma.refreshToken.create({ data: { sessionId, familyId, lookupDigest: digest(raw, refreshSecret, keyVersion), keyVersion, expiresAt: new Date(Date.now() + this.refreshDays * 86400_000) } });
-    const accessToken = await this.jwt.signAsync({ sub: userId, sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m'), issuer: 'exams.lk', audience: 'exams.lk:api' });
+    const accessToken = await this.jwt.signAsync({ sub: userId, sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), algorithm: 'HS256', expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m'), issuer: 'exams.lk', audience: 'exams.lk:api' });
     return { accessToken, refreshToken: raw };
   }
 
   async refresh(raw: string, requestId: string, clientIp?: string) {
-    if (!raw || !requestId) throw new UnauthorizedException('Refresh authentication required');
+    if (!raw || !requestId || !/^[a-zA-Z0-9._:-]{8,100}$/.test(requestId)) throw new UnauthorizedException('Refresh authentication required');
     await this.rateLimit.assert(`refresh:ip:${clientIp ?? 'unknown'}`, 20, 60_000);
     const secret = this.config.getOrThrow<string>('jwt.refreshSecret'); const keyVersion = this.config.get<number>('jwt.refreshKeyVersion', 1);
     const token = await this.prisma.refreshToken.findUnique({ where: { lookupDigest: digest(raw, secret, keyVersion) }, include: { session: { include: { user: true } } } });
@@ -112,8 +112,8 @@ export class AuthService {
     return result;
   }
   async revokeFamily(familyId: string, reason: string) { await this.prisma.$transaction([this.prisma.authSession.updateMany({ where: { familyId, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date(), revokedReason: reason } }), this.prisma.refreshToken.updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: new Date() } })]); }
-  async logout(userId: string, sessionId?: string) { await this.prisma.authSession.updateMany({ where: { userId, ...(sessionId ? { id: sessionId } : {}), status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date(), revokedReason: 'logout' } }); return { loggedOut: true }; }
-  async logoutAll(userId: string) { await this.prisma.$transaction([this.prisma.authSession.updateMany({ where: { userId, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date(), revokedReason: 'logout_all' } }), this.prisma.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } })]); return { loggedOut: true }; }
+  async logout(userId: string, sessionId?: string) { await this.prisma.authSession.updateMany({ where: { userId, ...(sessionId ? { id: sessionId } : {}), status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date(), revokedReason: 'logout' } }); await this.audit?.recordSecurity({ userId, type: 'AUTH_LOGOUT', severity: 'LOW' }); return { loggedOut: true }; }
+  async logoutAll(userId: string) { await this.prisma.$transaction([this.prisma.authSession.updateMany({ where: { userId, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date(), revokedReason: 'logout_all' } }), this.prisma.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } })]); await this.audit?.recordSecurity({ userId, type: 'AUTH_LOGOUT_ALL', severity: 'MEDIUM' }); return { loggedOut: true }; }
   async sessions(userId: string) { return this.prisma.authSession.findMany({ where: { userId }, orderBy: { lastUsedAt: 'desc' }, select: { id: true, deviceLabel: true, userAgent: true, ipAddress: true, createdAt: true, lastUsedAt: true, expiresAt: true, status: true } }); }
   async forgotPassword(identifier?: string) { await this.rateLimit.assert(`recovery:${createHash('sha256').update(identifier?.trim().toLowerCase() ?? '').digest('hex')}`, 5, 3_600_000); const normalized = identifier?.trim().toLowerCase(); const user = normalized ? await this.prisma.user.findFirst({ where: normalized.includes('@') ? { normalizedEmail: normalized } : { normalizedPhone: this.normalizePhone(identifier) } }) : null; if (!user) return { accepted: true }; const raw = randomBytes(32).toString('base64url'); await this.prisma.passwordResetToken.create({ data: { userId: user.id, tokenDigest: createHash('sha256').update(raw).digest('hex'), expiresAt: new Date(Date.now() + 3600_000) } }); return { accepted: true, resetToken: this.config.get<boolean>('security.exposeDevelopmentTokens', false) ? raw : undefined }; }
   async resetPassword(raw: string, password: string) {
