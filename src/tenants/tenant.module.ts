@@ -5,5 +5,6 @@ import { TenantService } from './tenant.service';
 import { WorkspaceGuard } from './tenant.guard';
 import { WorkspacePermissionGuard } from './workspace-permission.guard';
 import { AuditController } from './audit.controller';
-@Module({ imports: [JwtModule.register({})], controllers: [TenantController, AuditController], providers: [TenantService, WorkspaceGuard, WorkspacePermissionGuard], exports: [TenantService, WorkspaceGuard] })
+import { AccessTokenGuard } from '../auth/auth.guard';
+@Module({ imports: [JwtModule.register({})], controllers: [TenantController, AuditController], providers: [TenantService, WorkspaceGuard, WorkspacePermissionGuard, AccessTokenGuard], exports: [TenantService, WorkspaceGuard] })
 export class TenantModule {}

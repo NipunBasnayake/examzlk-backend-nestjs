@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../database/prisma.service';
@@ -6,7 +6,6 @@ import * as argon2 from 'argon2';
 import { createHash, createHmac, randomBytes, randomUUID } from 'crypto';
 import { RateLimitService } from '../security/rate-limit.service';
 import { AuditService } from '../security/audit.service';
-import { Optional } from '@nestjs/common';
 
 const digest = (value: string, secret: string, version: number) => createHmac('sha256', `${secret}:v${version}`).update(value).digest('hex');
 const publicUser = (u: { id: string; email: string | null; phone: string | null; status: string; profile?: { displayName: string | null } | null }) => ({ id: u.id, email: u.email, phone: u.phone, status: u.status, displayName: u.profile?.displayName ?? null });

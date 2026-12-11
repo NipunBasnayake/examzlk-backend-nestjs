@@ -1,9 +1,8 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../database/prisma.service';
 import { AuditService } from './audit.service';
 import { CsrfGuard } from './csrf.guard';
-import { LocalRateLimitStore, RATE_LIMIT_STORE, RateLimitService, RedisRestRateLimitStore } from './rate-limit.service';
+import { LocalRateLimitStore, RATE_LIMIT_STORE, RateLimitService, RedisRestRateLimitStore, type RateLimitStore } from './rate-limit.service';
 
 @Global()
 @Module({
@@ -23,7 +22,7 @@ import { LocalRateLimitStore, RATE_LIMIT_STORE, RateLimitService, RedisRestRateL
         return new LocalRateLimitStore();
       },
     },
-    { provide: RateLimitService, inject: [RATE_LIMIT_STORE], useFactory: (store: any) => new RateLimitService(store) },
+    { provide: RateLimitService, inject: [RATE_LIMIT_STORE], useFactory: (store: RateLimitStore) => new RateLimitService(store) },
   ],
   exports: [AuditService, CsrfGuard, RateLimitService],
 })
