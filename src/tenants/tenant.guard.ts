@@ -3,7 +3,7 @@ import { isUUID } from 'class-validator';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 
-export interface WorkspaceRequest extends AuthenticatedRequest { workspace?: { tenantId: string; membershipId: string; userId: string; permissions: string[] } }
+export interface WorkspaceRequest extends AuthenticatedRequest { requestId?: string; workspace?: { tenantId: string; membershipId: string; userId: string; permissions: string[] } }
 @Injectable()
 export class WorkspaceGuard implements CanActivate {
   constructor(private readonly prisma: PrismaService) {}
