@@ -36,8 +36,8 @@ export class TopicService {
       let parentId: string | null = dto.parentId;
       while (parentId) {
         if (parentId === id) throw new BadRequestException('Moving this topic would create a hierarchy cycle');
-        const parent = await this.prisma.topic.findFirst({ where: { tenantId, id: parentId, status: 'ACTIVE' }, select: { parentId: true } });
-        parentId = parent?.parentId ?? null;
+        const parentTopic: { parentId: string | null } | null = await this.prisma.topic.findFirst({ where: { tenantId, id: parentId, status: 'ACTIVE' }, select: { parentId: true } });
+        parentId = parentTopic?.parentId ?? null;
       }
     }
     try {
