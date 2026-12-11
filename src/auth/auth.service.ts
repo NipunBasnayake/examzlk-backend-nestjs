@@ -5,6 +5,8 @@ import { PrismaService } from '../database/prisma.service';
 import * as argon2 from 'argon2';
 import { createHash, createHmac, randomBytes, randomUUID } from 'crypto';
 import { RateLimitService } from '../security/rate-limit.service';
+import { AuditService } from '../security/audit.service';
+import { Optional } from '@nestjs/common';
 
 const digest = (value: string, secret: string, version: number) => createHmac('sha256', `${secret}:v${version}`).update(value).digest('hex');
 const publicUser = (u: { id: string; email: string | null; phone: string | null; status: string; profile?: { displayName: string | null } | null }) => ({ id: u.id, email: u.email, phone: u.phone, status: u.status, displayName: u.profile?.displayName ?? null });
@@ -12,7 +14,7 @@ const publicUser = (u: { id: string; email: string | null; phone: string | null;
 @Injectable()
 export class AuthService {
   private readonly refreshDays = 7;
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly config: ConfigService, private readonly rateLimit: RateLimitService) {}
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly config: ConfigService, private readonly rateLimit: RateLimitService, @Optional() private readonly audit?: AuditService) {}
 
   normalizeEmail(email?: string) { return email?.trim().toLowerCase() || undefined; }
   normalizePhone(phone?: string) { return phone?.replace(/[\s()-]/g, '') || undefined; }
@@ -51,6 +53,8 @@ export class AuthService {
     const email = this.normalizeEmail(input.email); const phone = this.normalizePhone(input.phone);
     if (!email && !phone) throw new BadRequestException('An email or phone is required');
     await this.rateLimit.assert(`login:ip:${meta.ip ?? 'unknown'}`, 20, 60_000);
+    const identityHash = createHash('sha256').update(email ?? phone ?? '').digest('hex');
+    await this.rateLimit.assert(`login:identity:${identityHash}`, 8, 15 * 60_000);
     const identityFilters = [
       ...(email ? [{ normalizedEmail: email }] : []),
       ...(phone ? [{ normalizedPhone: phone }] : []),
@@ -59,9 +63,13 @@ export class AuthService {
     const credential = user?.credentials[0];
     const valid = !!credential?.passwordHash && await argon2.verify(credential.passwordHash, input.password).catch(() => false);
     await this.prisma.loginAttempt.create({ data: { userId: user?.id, identifierHash: createHash('sha256').update(email ?? phone ?? '').digest('hex'), ipKey: meta.ip ?? 'unknown', succeeded: valid } });
-    if (!user || !valid || user.status === 'SUSPENDED' || user.status === 'DEACTIVATED') throw new UnauthorizedException('Invalid credentials');
+    if (!user || !valid || user.status === 'SUSPENDED' || user.status === 'DEACTIVATED') {
+      await this.audit?.recordSecurity({ userId: user?.id, type: 'AUTH_LOGIN_FAILED', severity: 'MEDIUM', metadata: { identifierHash: identityHash } });
+      throw new UnauthorizedException('Invalid credentials');
+    }
     if (user.status === 'PENDING_VERIFICATION') throw new UnauthorizedException('Account verification required');
     await this.prisma.userCredential.update({ where: { id: credential.id }, data: { lastUsedAt: new Date() } });
+    await this.audit?.recordSecurity({ userId: user.id, type: 'AUTH_LOGIN_SUCCEEDED', severity: 'LOW', metadata: { ipAddress: meta.ip ?? null } });
     return this.issueSession(user.id, user.sessionVersion, meta);
   }
 
@@ -84,7 +92,7 @@ export class AuthService {
     if (!token) throw new UnauthorizedException('Refresh authentication required');
     const cached = await this.prisma.refreshRotationIdempotency.findUnique({ where: { sessionId_oldTokenId_requestId: { sessionId: token.sessionId, oldTokenId: token.id, requestId } } });
     if (cached && cached.expiresAt > new Date()) return JSON.parse(cached.responseJson) as { accessToken: string; refreshToken: string };
-    if (token.usedAt || token.revokedAt || token.expiresAt < new Date() || token.session.status !== 'ACTIVE') { await this.revokeFamily(token.familyId, 'refresh_replay'); throw new UnauthorizedException('Refresh authentication required'); }
+    if (token.usedAt || token.revokedAt || token.expiresAt < new Date() || token.session.status !== 'ACTIVE') { await this.audit?.recordSecurity({ userId: token.session.userId, type: 'AUTH_REFRESH_REPLAY', severity: 'HIGH', metadata: { sessionId: token.sessionId } }); await this.revokeFamily(token.familyId, 'refresh_replay'); throw new UnauthorizedException('Refresh authentication required'); }
     const nextRaw = randomBytes(48).toString('base64url');
     const accessToken = await this.jwt.signAsync({ sub: token.session.userId, sessionVersion: token.session.user.sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m') });
     const result = { accessToken, refreshToken: nextRaw };
@@ -120,6 +128,7 @@ export class AuthService {
       if (credential.count !== 1) throw new BadRequestException('Password credential is unavailable');
       await tx.user.update({ where: { id: row.userId }, data: { sessionVersion: { increment: 1 } } });
     });
+    await this.audit?.recordSecurity({ userId: row.userId, type: 'AUTH_PASSWORD_RESET', severity: 'HIGH' });
     return { reset: true };
   }
 }

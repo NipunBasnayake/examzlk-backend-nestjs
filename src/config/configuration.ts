@@ -14,6 +14,8 @@ export default () => ({
     csrfCookieName: process.env.CSRF_COOKIE_NAME ?? 'examz_csrf',
     csrfHeaderName: 'x-csrf-token',
     rateLimitStore: process.env.RATE_LIMIT_STORE ?? 'local',
+    redisRestUrl: process.env.REDIS_REST_URL,
+    redisRestToken: process.env.REDIS_REST_TOKEN,
     // Development token previews are opt-in, never inferred from NODE_ENV.
     exposeDevelopmentTokens: process.env.EXPOSE_DEVELOPMENT_TOKENS === 'true',
   },

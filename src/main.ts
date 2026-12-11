@@ -5,9 +5,25 @@ import cookieParser from 'cookie-parser';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { randomUUID } from 'crypto';
+function configSafeProduction() { return process.env.NODE_ENV === 'production'; }
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.use(cookieParser());
+  app.use((request: any, response: any, next: () => void) => {
+    const supplied = request.headers['x-request-id'];
+    const requestId = typeof supplied === 'string' && /^[a-zA-Z0-9._:-]{8,100}$/.test(supplied) ? supplied : randomUUID();
+    request.requestId = requestId;
+    response.setHeader('X-Request-Id', requestId);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('X-Frame-Options', 'DENY');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    response.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    response.setHeader('Content-Security-Policy', \"default-src 'none'; frame-ancestors 'none'; base-uri 'none'\");
+    if (configSafeProduction()) response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    next();
+  });
   const config = app.get(ConfigService);
   app.enableShutdownHooks();
   app.setGlobalPrefix(config.getOrThrow<string>('app.prefix'));
