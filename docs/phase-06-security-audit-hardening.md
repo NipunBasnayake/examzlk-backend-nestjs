@@ -44,6 +44,22 @@ Baseline: latest synchronized `dev` / `main`.
 - Add database indexes for audit/security event retrieval and retention jobs.
 - Add dependency and secret scanning, migration checks and security-focused CI tests.
 
+## Implemented in this branch
+- Shared rate-limit adapter abstraction with bounded local development buckets and Upstash-compatible Redis REST support; Redis failures fail closed.
+- Production environment validation requires distinct 32-character JWT secrets, HTTPS Redis REST endpoint/token, and shared Redis rate limiting.
+- IP and normalized-identity login throttles.
+- Request IDs, response security headers, safe route-only error paths and correlation-aware server error logs.
+- Active role status is checked while resolving workspace permissions.
+- Audit/security event service, tenant-scoped `GET /api/v1/audit-logs`, and mutation/read audit records for questions, academic entities, examinations, invitations and authentication security events.
+- JWT signing and verification pin HS256 plus issuer/audience.
+- Strict DTO whitelist rejects undeclared properties.
+
+## Remaining security review items
+- Audit records are currently written immediately after successful service mutations rather than inside each business transaction. Convert critical write paths to transactionally coupled audit records before high-assurance production use.
+- Add retention/partitioning jobs for LoginAttempt, AuditLog, SecurityEvent, used tokens and refresh idempotency records.
+- Add external delivery for account verification/reset tokens; avoid enabling development token previews outside isolated environments.
+- Add independent penetration testing, dependency scanning and review of database/network/TLS deployment configuration.
+
 ## Acceptance criteria
 - No production configuration can silently use per-process rate limiting.
 - No secret-bearing query strings are emitted in logs or error payloads.
