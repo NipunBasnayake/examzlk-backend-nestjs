@@ -10,6 +10,7 @@ export class LocalRateLimitStore implements RateLimitStore {
   async consume(key: string, limit: number, windowMs: number) {
     const now = Date.now();
     if (++this.calls % 256 === 0) for (const [bucketKey, bucket] of this.buckets) if (bucket.resetAt <= now) this.buckets.delete(bucketKey);
+    if (this.buckets.size > 50_000) { const oldestKey = this.buckets.keys().next().value; if (oldestKey) this.buckets.delete(oldestKey); }
     const current = this.buckets.get(key);
     const bucket = !current || current.resetAt <= now ? { count: 0, resetAt: now + windowMs } : current;
     bucket.count += 1;

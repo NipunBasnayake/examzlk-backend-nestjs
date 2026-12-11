@@ -47,7 +47,8 @@ Baseline: latest synchronized `dev` / `main`.
 ## Implemented in this branch
 - Shared rate-limit adapter abstraction with bounded local development buckets and Upstash-compatible Redis REST support; Redis failures fail closed.
 - Production environment validation requires distinct 32-character JWT secrets, HTTPS Redis REST endpoint/token, and shared Redis rate limiting.
-- IP and normalized-identity login throttles.
+- IP and normalized-identity login throttles; IP throttles also protect registration, account verification, password recovery and password reset.
+- Trusted-proxy configuration accepts an explicit Express proxy trust value; do not set a broad trust value unless every proxy hop is controlled.
 - Request IDs, response security headers, safe route-only error paths and correlation-aware server error logs.
 - Active role status is checked while resolving workspace permissions.
 - Audit/security event service, tenant-scoped `GET /api/v1/audit-logs`, and mutation/read audit records for questions, academic entities, examinations, invitations and authentication security events.
