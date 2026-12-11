@@ -17,6 +17,7 @@ class Environment {
   @IsOptional() @IsString() REDIS_REST_TOKEN?: string;
   @IsOptional() @IsString() CORS_ORIGINS?: string;
   @IsOptional() @IsBooleanString() EXPOSE_DEVELOPMENT_TOKENS?: string;
+  @IsOptional() @IsBooleanString() TRUST_PROXY?: string;
 }
 export function validateEnvironment(config: Record<string, unknown>) {
   const validated = plainToInstance(Environment, config, { enableImplicitConversion: true });

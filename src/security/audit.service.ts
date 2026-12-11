@@ -15,6 +15,20 @@ export class AuditService {
       correlationId: input.correlationId, metadata: input.metadata,
     } });
   }
+  async listTenant(tenantId: string, page = 1, limit = 25) {
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.min(100, Math.max(1, limit));
+    const where = { tenantId };
+    const [items, total] = await Promise.all([
+      this.prisma.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit, select: { id: true, actorUserId: true, action: true, resourceType: true, resourceId: true, outcome: true, correlationId: true, metadata: true, createdAt: true } }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    const [securityEvents, securityTotal] = await Promise.all([
+      this.prisma.securityEvent.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit, select: { id: true, userId: true, type: true, severity: true, correlationId: true, metadata: true, createdAt: true } }),
+      this.prisma.securityEvent.count({ where }),
+    ]);
+    return { items, total, securityEvents, securityTotal, page: safePage, limit: safeLimit, totalPages: Math.ceil(total / safeLimit) };
+  }
   async recordSecurity(input: SecurityInput) {
     return this.prisma.securityEvent.create({ data: {
       userId: input.userId, tenantId: input.tenantId, type: input.type, severity: input.severity,

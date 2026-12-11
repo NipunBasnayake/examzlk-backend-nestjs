@@ -94,7 +94,7 @@ export class AuthService {
     if (cached && cached.expiresAt > new Date()) return JSON.parse(cached.responseJson) as { accessToken: string; refreshToken: string };
     if (token.usedAt || token.revokedAt || token.expiresAt < new Date() || token.session.status !== 'ACTIVE') { await this.audit?.recordSecurity({ userId: token.session.userId, type: 'AUTH_REFRESH_REPLAY', severity: 'HIGH', correlationId: requestId, metadata: { sessionId: token.sessionId } }); await this.revokeFamily(token.familyId, 'refresh_replay'); throw new UnauthorizedException('Refresh authentication required'); }
     const nextRaw = randomBytes(48).toString('base64url');
-    const accessToken = await this.jwt.signAsync({ sub: token.session.userId, sessionVersion: token.session.user.sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m') });
+    const accessToken = await this.jwt.signAsync({ sub: token.session.userId, sessionVersion: token.session.user.sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m'), issuer: 'exams.lk', audience: 'exams.lk:api' });
     const result = { accessToken, refreshToken: nextRaw };
     const next = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.refreshToken.updateMany({ where: { id: token.id, usedAt: null, revokedAt: null }, data: { usedAt: new Date() } });

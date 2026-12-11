@@ -7,9 +7,12 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { randomUUID } from 'crypto';
 function configSafeProduction() { return process.env.NODE_ENV === 'production'; }
+function configTrustProxy() { return process.env.TRUST_PROXY === 'true'; }
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.use(cookieParser());
+  const expressApp = app.getHttpAdapter().getInstance();
+  expressApp.set('trust proxy', configTrustProxy());
   app.use((request: any, response: any, next: () => void) => {
     const supplied = request.headers['x-request-id'];
     const requestId = typeof supplied === 'string' && /^[a-zA-Z0-9._:-]{8,100}$/.test(supplied) ? supplied : randomUUID();
