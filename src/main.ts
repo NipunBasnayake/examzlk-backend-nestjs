@@ -24,7 +24,7 @@ async function bootstrap() {
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     response.setHeader('Cross-Origin-Resource-Policy', 'same-site');
-    response.setHeader('Content-Security-Policy', \"default-src 'none'; frame-ancestors 'none'; base-uri 'none'\");
+    response.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
     if (configSafeProduction()) response.setHeader('Strict-Transport-Security', 'max-age=31536000');
     next();
   });
