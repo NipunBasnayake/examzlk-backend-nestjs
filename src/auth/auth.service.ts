@@ -49,7 +49,7 @@ export class AuthService {
     return { verified: true };
   }
 
-  async login(input: { email?: string; phone?: string; password: string }, meta: { ip?: string; userAgent?: string }) {
+  async login(input: { email?: string; phone?: string; password: string }, meta: { ip?: string; userAgent?: string; requestId?: string }) {
     const email = this.normalizeEmail(input.email); const phone = this.normalizePhone(input.phone);
     if (!email && !phone) throw new BadRequestException('An email or phone is required');
     await this.rateLimit.assert(`login:ip:${meta.ip ?? 'unknown'}`, 20, 60_000);
@@ -64,12 +64,12 @@ export class AuthService {
     const valid = !!credential?.passwordHash && await argon2.verify(credential.passwordHash, input.password).catch(() => false);
     await this.prisma.loginAttempt.create({ data: { userId: user?.id, identifierHash: createHash('sha256').update(email ?? phone ?? '').digest('hex'), ipKey: meta.ip ?? 'unknown', succeeded: valid } });
     if (!user || !valid || user.status === 'SUSPENDED' || user.status === 'DEACTIVATED') {
-      await this.audit?.recordSecurity({ userId: user?.id, type: 'AUTH_LOGIN_FAILED', severity: 'MEDIUM', metadata: { identifierHash: identityHash } });
+      await this.audit?.recordSecurity({ userId: user?.id, type: 'AUTH_LOGIN_FAILED', severity: 'MEDIUM', correlationId: meta.requestId, metadata: { identifierHash: identityHash } });
       throw new UnauthorizedException('Invalid credentials');
     }
     if (user.status === 'PENDING_VERIFICATION') throw new UnauthorizedException('Account verification required');
     await this.prisma.userCredential.update({ where: { id: credential.id }, data: { lastUsedAt: new Date() } });
-    await this.audit?.recordSecurity({ userId: user.id, type: 'AUTH_LOGIN_SUCCEEDED', severity: 'LOW', metadata: { ipAddress: meta.ip ?? null } });
+    await this.audit?.recordSecurity({ userId: user.id, type: 'AUTH_LOGIN_SUCCEEDED', severity: 'LOW', correlationId: meta.requestId, metadata: { ipAddress: meta.ip ?? null } });
     return this.issueSession(user.id, user.sessionVersion, meta);
   }
 
@@ -80,7 +80,7 @@ export class AuthService {
   private async rotateNew(sessionId: string, familyId: string, userId: string, sessionVersion: number) {
     const raw = randomBytes(48).toString('base64url'); const keyVersion = this.config.get<number>('jwt.refreshKeyVersion', 1); const refreshSecret = this.config.getOrThrow<string>('jwt.refreshSecret');
     await this.prisma.refreshToken.create({ data: { sessionId, familyId, lookupDigest: digest(raw, refreshSecret, keyVersion), keyVersion, expiresAt: new Date(Date.now() + this.refreshDays * 86400_000) } });
-    const accessToken = await this.jwt.signAsync({ sub: userId, sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m') });
+    const accessToken = await this.jwt.signAsync({ sub: userId, sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m'), issuer: 'exams.lk', audience: 'exams.lk:api' });
     return { accessToken, refreshToken: raw };
   }
 
@@ -92,7 +92,7 @@ export class AuthService {
     if (!token) throw new UnauthorizedException('Refresh authentication required');
     const cached = await this.prisma.refreshRotationIdempotency.findUnique({ where: { sessionId_oldTokenId_requestId: { sessionId: token.sessionId, oldTokenId: token.id, requestId } } });
     if (cached && cached.expiresAt > new Date()) return JSON.parse(cached.responseJson) as { accessToken: string; refreshToken: string };
-    if (token.usedAt || token.revokedAt || token.expiresAt < new Date() || token.session.status !== 'ACTIVE') { await this.audit?.recordSecurity({ userId: token.session.userId, type: 'AUTH_REFRESH_REPLAY', severity: 'HIGH', metadata: { sessionId: token.sessionId } }); await this.revokeFamily(token.familyId, 'refresh_replay'); throw new UnauthorizedException('Refresh authentication required'); }
+    if (token.usedAt || token.revokedAt || token.expiresAt < new Date() || token.session.status !== 'ACTIVE') { await this.audit?.recordSecurity({ userId: token.session.userId, type: 'AUTH_REFRESH_REPLAY', severity: 'HIGH', correlationId: requestId, metadata: { sessionId: token.sessionId } }); await this.revokeFamily(token.familyId, 'refresh_replay'); throw new UnauthorizedException('Refresh authentication required'); }
     const nextRaw = randomBytes(48).toString('base64url');
     const accessToken = await this.jwt.signAsync({ sub: token.session.userId, sessionVersion: token.session.user.sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m') });
     const result = { accessToken, refreshToken: nextRaw };

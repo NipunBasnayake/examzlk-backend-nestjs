@@ -27,8 +27,8 @@ async function bootstrap() {
   const config = app.get(ConfigService);
   app.enableShutdownHooks();
   app.setGlobalPrefix(config.getOrThrow<string>('app.prefix'));
-  app.enableCors({ origin: config.get<string[]>('cors.origins'), credentials: true, allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'X-Workspace-Id', 'X-Refresh-Request-Id', 'X-CSRF-Token'] });
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.enableCors({ origin: config.get<string[]>('cors.origins'), credentials: true, allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'X-Workspace-Id', 'X-Refresh-Request-Id', 'X-CSRF-Token', 'X-Request-Id'], exposeHeaders: ['X-Request-Id', 'Retry-After'] });
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: true, transform: true }));
   app.useGlobalFilters(new HttpExceptionFilter());
   await app.listen(config.getOrThrow<number>('app.port'));
 }

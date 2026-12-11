@@ -22,7 +22,7 @@ export class AuthController {
   @Get('csrf') csrf(@Res({ passthrough: true }) response: Response) { const token = this.csrfCookie(response); return { csrfToken: token }; }
   @Post('register') register(@Body() dto: RegisterDto) { return this.auth.register(dto); }
   @Post('verify-account') verify(@Body() dto: VerifyDto) { return this.auth.verify(dto.token); }
-  @Post('login') async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) response: Response) { const result = await this.auth.login(dto, { ip: req.ip, userAgent: req.headers['user-agent'] }); this.cookie(response, result.refreshToken); this.csrfCookie(response); return { accessToken: result.accessToken }; }
+  @Post('login') async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) response: Response) { const result = await this.auth.login(dto, { ip: req.ip, userAgent: req.headers['user-agent'], requestId: (req as Request & { requestId?: string }).requestId }); this.cookie(response, result.refreshToken); this.csrfCookie(response); return { accessToken: result.accessToken }; }
   @UseGuards(CsrfGuard)
   @Post('refresh') async refresh(@Req() req: Request, @Headers('x-refresh-request-id') requestId: string, @Res({ passthrough: true }) response: Response) { const result = await this.auth.refresh((req as Request & { cookies?: Record<string, string> }).cookies?.[this.config.get<string>('jwt.refreshCookieName', 'examz_refresh')], requestId, req.ip); this.cookie(response, result.refreshToken); this.csrfCookie(response); return { accessToken: result.accessToken }; }
   @UseGuards(AccessTokenGuard)

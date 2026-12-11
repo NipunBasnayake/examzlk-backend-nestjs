@@ -13,7 +13,7 @@ export class WorkspaceGuard implements CanActivate {
     const tenantId = request.headers['x-workspace-id'];
     if (typeof tenantId !== 'string') throw new BadRequestException('X-Workspace-Id is required');
     if (!isUUID(tenantId)) throw new BadRequestException('X-Workspace-Id must be a UUID');
-    const membership = await this.prisma.tenantMembership.findFirst({ where: { tenantId, userId: request.user.sub, status: 'ACTIVE', tenant: { status: 'ACTIVE' } }, include: { assignments: { where: { status: 'ACTIVE' }, include: { role: { include: { permissions: { include: { permission: { select: { code: true } } } } } } } } } });
+    const membership = await this.prisma.tenantMembership.findFirst({ where: { tenantId, userId: request.user.sub, status: 'ACTIVE', tenant: { status: 'ACTIVE' } }, include: { assignments: { where: { status: 'ACTIVE', role: { status: 'ACTIVE' } }, include: { role: { include: { permissions: { include: { permission: { select: { code: true } } } } } } } } } });
     if (!membership) throw new ForbiddenException('Workspace access denied');
     const permissions = [...new Set(membership.assignments.flatMap((assignment) => assignment.role.permissions.map((item) => item.permission.code)))];
     request.workspace = { tenantId, membershipId: membership.id, userId: request.user.sub, permissions }; return true;
