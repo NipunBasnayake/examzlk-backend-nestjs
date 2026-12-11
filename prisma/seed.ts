@@ -4,7 +4,7 @@ const prisma = new PrismaClient();
 const permissions = [
   ['tenant.read', 'View tenant context'], ['tenant.manage', 'Manage tenant settings'], ['membership.manage', 'Manage tenant memberships'],
   ['branch.read', 'View branches'], ['subject.read', 'View subjects'], ['subject.manage', 'Manage subjects'], ['class.read', 'View classes'], ['class.manage', 'Manage classes'], ['examination.read', 'View examinations'], ['examination.manage', 'Manage examinations'],
-  ['question.read', 'View question bank'], ['question.create', 'Create questions'], ['question.update', 'Update draft questions'], ['question.archive', 'Archive questions'], ['question.review', 'Review questions'], ['question.answer.read', 'View answer keys and marking schemes'], ['question.import', 'Import questions'], ['question.export', 'Export questions'], ['topic.manage', 'Manage subject topics'],
+  ['question.read', 'View question bank'], ['question.create', 'Create questions'], ['question.update', 'Update draft questions'], ['question.archive', 'Archive questions'], ['question.review', 'Review questions'], ['question.answer.read', 'View answer keys and marking schemes'], ['question.import', 'Import questions'], ['question.export', 'Export questions'], ['topic.manage', 'Manage subject topics'], ['audit.read', 'View tenant audit and security events'],
   ['marking.manage', 'Manage marking tasks'], ['results.read', 'View results'], ['analytics.read', 'View analytics'],
 ] as const;
 const roles = [
