@@ -1,5 +1,5 @@
 export default () => ({
-  app: { nodeEnv: process.env.NODE_ENV ?? 'development', port: Number(process.env.PORT ?? 4000), prefix: process.env.API_PREFIX ?? 'api/v1', trustProxy: process.env.TRUST_PROXY === 'true' },
+  app: { nodeEnv: process.env.NODE_ENV ?? 'development', port: Number(process.env.PORT ?? 4000), prefix: process.env.API_PREFIX ?? 'api/v1', trustProxy: process.env.TRUST_PROXY?.trim() || false },
   database: { url: process.env.DATABASE_URL },
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET,
