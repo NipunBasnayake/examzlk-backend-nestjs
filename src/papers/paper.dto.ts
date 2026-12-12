@@ -26,14 +26,14 @@ export class AddPaperQuestionsDto {
   @ValidateNested({ each: true }) @Type(() => PaperQuestionInputDto)
   questions!: PaperQuestionInputDto[];
 }
-export class ReorderPaperQuestionsDto {
-  @IsArray() @ArrayMaxSize(100) @ArrayUnique((item: { id: string }) => item.id)
-  @ValidateNested({ each: true }) @Type(() => PaperQuestionOrderDto)
-  items!: PaperQuestionOrderDto[];
-}
 export class PaperQuestionOrderDto {
   @IsUUID('4') id!: string;
   @Type(() => Number) @IsInt() @Min(0) @Max(99) displayOrder!: number;
+}
+export class ReorderPaperQuestionsDto {
+  @IsArray() @ArrayMaxSize(100) @ArrayUnique((item: PaperQuestionOrderDto) => item.id)
+  @ValidateNested({ each: true }) @Type(() => PaperQuestionOrderDto)
+  items!: PaperQuestionOrderDto[];
 }
 export class PaperListQueryDto {
   @IsOptional() @IsString() @MaxLength(100) q?: string;
