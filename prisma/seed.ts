@@ -10,7 +10,7 @@ const permissions = [
 const roles = [
   ['TENANT_OWNER', 'Tenant Owner', permissions.map(([code]) => code)],
   ['TENANT_ADMIN', 'Tenant Admin', permissions.map(([code]) => code)],
-  ['TEACHER', 'Teacher', ['tenant.read', 'branch.read', 'subject.read', 'class.read', 'examination.read', 'examination.manage', 'paper.read', 'paper.create', 'paper.update', 'marking.manage', 'results.read']],
+  ['TEACHER', 'Teacher', ['tenant.read', 'branch.read', 'subject.read', 'class.read', 'examination.read', 'examination.manage', 'question.read', 'paper.read', 'paper.create', 'paper.update', 'marking.manage', 'results.read']],
   ['ASSISTANT_TEACHER', 'Assistant Teacher', ['tenant.read', 'subject.read', 'class.read', 'question.read', 'results.read']],
   ['QUESTION_REVIEWER', 'Question Reviewer', ['tenant.read', 'subject.read', 'question.read', 'question.review', 'question.answer.read']],
   ['DEMONSTRATOR', 'Demonstrator', ['tenant.read', 'subject.read', 'class.read']],
