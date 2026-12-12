@@ -42,3 +42,8 @@ export class PaperListQueryDto {
   @Type(() => Number) @IsOptional() @IsInt() @Min(1) page = 1;
   @Type(() => Number) @IsOptional() @IsInt() @Min(1) @Max(100) limit = 20;
 }
+
+export class UpdatePaperQuestionDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10000) marks?: number;
+  @IsOptional() @IsString() @MaxLength(120) sectionTitle?: string | null;
+}
