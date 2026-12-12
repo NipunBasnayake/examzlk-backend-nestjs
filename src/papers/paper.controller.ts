@@ -3,7 +3,7 @@ import { AccessTokenGuard } from '../auth/auth.guard';
 import { AuditService } from '../security/audit.service';
 import { WorkspaceGuard, type WorkspaceRequest } from '../tenants/tenant.guard';
 import { RequireWorkspacePermissions, WorkspacePermissionGuard } from '../tenants/workspace-permission.guard';
-import { AddPaperQuestionsDto, CreatePaperDto, PaperListQueryDto, ReorderPaperQuestionsDto, UpdatePaperDto } from './paper.dto';
+import { AddPaperQuestionsDto, CreatePaperDto, PaperListQueryDto, ReorderPaperQuestionsDto, UpdatePaperDto, UpdatePaperQuestionDto } from './paper.dto';
 import { PaperService } from './paper.service';
 
 @Controller('papers')
@@ -47,6 +47,14 @@ export class PaperController {
   async addQuestions(@Req() req: WorkspaceRequest, @Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @Body() dto: AddPaperQuestionsDto) {
     const result = await this.papers.addQuestions(req.workspace!.tenantId, id, dto);
     await this.record(req, 'paper.questions.add', id, { count: dto.questions.length });
+    return result;
+  }
+
+  @Patch(':id/questions/:itemId')
+  @RequireWorkspacePermissions('paper.update')
+  async updateQuestion(@Req() req: WorkspaceRequest, @Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @Param('itemId', new ParseUUIDPipe({ version: '4' })) itemId: string, @Body() dto: UpdatePaperQuestionDto) {
+    const result = await this.papers.updateQuestion(req.workspace!.tenantId, id, itemId, dto);
+    await this.record(req, 'paper.question.update', id, { itemId, marks: dto.marks ?? 0 });
     return result;
   }
 
