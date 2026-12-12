@@ -125,6 +125,12 @@ enum QuestionReviewDecision {
   REJECTED
 }
 
+enum PaperStatus {
+  DRAFT
+  READY
+  ARCHIVED
+}
+
 
 model User {
   id                  String                   @id @default(uuid()) @db.Uuid
@@ -210,6 +216,8 @@ model Tenant {
   questionTags QuestionTag[]
   questionTagAssignments QuestionTagAssignment[]
   questionReviews QuestionReview[]
+  papers Paper[]
+  paperQuestions PaperQuestion[]
   securityEvents    SecurityEvent[]
   auditLogs         AuditLog[]
 }
@@ -574,6 +582,7 @@ model Subject {
   examinationSubjects ExaminationSubject[]
   topics Topic[]
   questions Question[]
+  papers Paper[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -733,6 +742,7 @@ model Question {
   assets          QuestionAsset[]
   tags            QuestionTagAssignment[]
   reviews         QuestionReview[]
+  paperItems      PaperQuestion[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -836,4 +846,47 @@ model QuestionReview {
   question     Question                @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
 
   @@index([tenantId, questionId, createdAt])
+}
+
+
+model Paper {
+  id              String       @id @default(uuid()) @db.Uuid
+  tenantId        String       @db.Uuid
+  subjectId       String       @db.Uuid
+  title           String       @db.VarChar(160)
+  academicYear    Int
+  instructions    String?      @db.VarChar(3000)
+  durationMinutes Int          @default(60)
+  status          PaperStatus  @default(DRAFT)
+  createdByUserId String       @db.Uuid
+  publishedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  tenant          Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subject         Subject      @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  questions       PaperQuestion[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, academicYear])
+  @@index([tenantId, subjectId, createdAt])
+}
+
+model PaperQuestion {
+  id                   String   @id @default(uuid()) @db.Uuid
+  tenantId             String   @db.Uuid
+  paperId              String   @db.Uuid
+  questionId           String   @db.Uuid
+  displayOrder         Int      @default(0)
+  marks                Int
+  sectionTitle         String?  @db.VarChar(120)
+  sourceQuestionVersion Int
+  questionSnapshot     Json
+  createdAt            DateTime @default(now())
+  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  paper                Paper    @relation(fields: [tenantId, paperId], references: [tenantId, id], onDelete: Cascade)
+  question             Question @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, paperId, questionId])
+  @@index([tenantId, paperId, displayOrder])
+  @@index([tenantId, questionId])
 }
