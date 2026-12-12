@@ -45,8 +45,8 @@ export class PaperService {
   }
 
   async update(tenantId: string, id: string, dto: UpdatePaperDto) {
-    await this.requireDraft(tenantId, id);
-    if (dto.subjectId) {
+    const current = await this.requireDraft(tenantId, id);
+    if (dto.subjectId && dto.subjectId !== current.subjectId) {
       const [subject, count] = await Promise.all([
         this.prisma.subject.findFirst({ where: { tenantId, id: dto.subjectId, status: 'ACTIVE' }, select: { id: true } }),
         this.prisma.paperQuestion.count({ where: { tenantId, paperId: id } }),
@@ -105,10 +105,20 @@ export class PaperService {
     return this.get(tenantId, paperId);
   }
 
+  async updateQuestion(tenantId: string, paperId: string, itemId: string, dto: { marks?: number; sectionTitle?: string | null }) {
+    await this.requireDraft(tenantId, paperId);
+    const result = await this.prisma.paperQuestion.updateMany({
+      where: { tenantId, paperId, id: itemId },
+      data: { marks: dto.marks, sectionTitle: dto.sectionTitle === undefined ? undefined : dto.sectionTitle?.trim() || null },
+    });
+    if (!result.count) throw new NotFoundException('Paper question not found');
+    return this.get(tenantId, paperId);
+  }
+
   async reorder(tenantId: string, paperId: string, dto: ReorderPaperQuestionsDto) {
     await this.requireDraft(tenantId, paperId);
     const current = await this.prisma.paperQuestion.findMany({ where: { tenantId, paperId }, select: { id: true } });
-    if (current.length !== dto.items.length || new Set(dto.items.map(item => item.id)).size !== current.length || current.some(row => !dto.items.some(item => item.id === row.id))) {
+    if (current.length !== dto.items.length || new Set(dto.items.map(item => item.id)).size !== current.length || new Set(dto.items.map(item => item.displayOrder)).size !== current.length || dto.items.some(item => item.displayOrder >= current.length) || current.some(row => !dto.items.some(item => item.id === row.id))) {
       throw new BadRequestException('Reorder payload must contain every paper question exactly once');
     }
     await this.prisma.$transaction(dto.items.map(item => this.prisma.paperQuestion.updateMany({
