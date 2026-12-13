@@ -13,7 +13,7 @@ export class AccessTokenGuard implements CanActivate {
     const header = request.headers.authorization;
     if (!header?.startsWith('Bearer ')) throw new UnauthorizedException('Authentication required');
     try {
-      request.user = this.jwt.verify<AccessClaims>(header.slice(7), { secret: this.config.getOrThrow<string>('jwt.accessSecret') });
+      request.user = this.jwt.verify<AccessClaims>(header.slice(7), { secret: this.config.getOrThrow<string>('jwt.accessSecret'), algorithms: ['HS256'], issuer: 'exams.lk', audience: 'exams.lk:api' });
       const user = await this.prisma.user.findUnique({ where: { id: request.user.sub }, select: { status: true, sessionVersion: true } });
       if (!user || user.status !== 'ACTIVE' || user.sessionVersion !== request.user.sessionVersion) throw new UnauthorizedException('Authentication required');
       return true;
