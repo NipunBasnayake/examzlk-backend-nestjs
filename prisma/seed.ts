@@ -1,4 +1,8 @@
 import { PrismaClient } from '@prisma/client';
+import {
+  PLATFORM_SUPER_ADMIN_PERMISSIONS,
+  PLATFORM_SUPER_ADMIN_ROLE,
+} from './platform-admin.constants';
 
 const prisma = new PrismaClient();
 const permissions = [
@@ -26,6 +30,26 @@ async function main() {
     const role = await prisma.role.upsert({ where: { code }, update: { name, isSystem: true, status: 'ACTIVE' }, create: { code, name, isSystem: true } });
     for (const permissionCode of rolePermissions) await prisma.rolePermission.upsert({ where: { roleId_permissionId: { roleId: role.id, permissionId: permissionRows.get(permissionCode)! } }, update: {}, create: { roleId: role.id, permissionId: permissionRows.get(permissionCode)! } });
   }
-  for (const code of ['PLATFORM_SUPPORT', 'PLATFORM_OPERATIONS', 'PLATFORM_SECURITY']) await prisma.platformRole.upsert({ where: { code }, update: {}, create: { code, name: code.replace('PLATFORM_', 'Platform ') } });
+  for (const code of ['PLATFORM_SUPPORT', 'PLATFORM_OPERATIONS', 'PLATFORM_SECURITY']) {
+    await prisma.platformRole.upsert({ where: { code }, update: {}, create: { code, name: code.replace('PLATFORM_', 'Platform ') } });
+  }
+
+  const platformAdminRole = await prisma.platformRole.upsert({
+    where: { code: PLATFORM_SUPER_ADMIN_ROLE.code },
+    update: { name: PLATFORM_SUPER_ADMIN_ROLE.name },
+    create: PLATFORM_SUPER_ADMIN_ROLE,
+  });
+  for (const permission of PLATFORM_SUPER_ADMIN_PERMISSIONS) {
+    const row = await prisma.platformPermission.upsert({
+      where: { code: permission.code },
+      update: { description: permission.description },
+      create: permission,
+    });
+    await prisma.platformRolePermission.upsert({
+      where: { roleId_permissionId: { roleId: platformAdminRole.id, permissionId: row.id } },
+      update: {},
+      create: { roleId: platformAdminRole.id, permissionId: row.id },
+    });
+  }
 }
 main().finally(() => prisma.$disconnect());

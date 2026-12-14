@@ -10,6 +10,10 @@ Node.js 22+ and npm. Docker is optional when using an externally managed Postgre
 
 Copy .env.example to .env and set the local PostgreSQL credentials. DATABASE_URL is for a host-running PostgreSQL instance. COMPOSE_DATABASE_URL is used only when the backend Compose PostgreSQL container is used and must use the hostname postgres.
 
+## First platform administrator
+
+After applying database migrations, follow the [one-time platform super-admin bootstrap runbook](docs/BOOTSTRAP_PLATFORM_ADMIN.md). The bootstrap command reads credentials from your ignored local `.env`, stores the password as an Argon2id hash, and must be disabled immediately after the first successful run. Never commit `.env` or real credentials.
+
 ## PostgreSQL and Compose
 
 For database-only development:
