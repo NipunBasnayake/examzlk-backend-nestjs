@@ -199,6 +199,7 @@ model Tenant {
   closedAt          DateTime?
   memberships       TenantMembership[]
   studentProfiles   StudentProfile[]
+  studentEnrollments StudentClassEnrollment[]
   invitations       TenantInvitation[]
   roles             Role[]
   roleAssignments   RoleAssignment[]
