@@ -23,7 +23,7 @@ describe('StudentService tenant isolation', () => {
 
     expect(prisma.studentProfile.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ tenantId: 'tenant-a', status: 'ACTIVE' }),
-      skip: 20,
+      skip: 100,
       take: 100,
     }));
     expect(result).toMatchObject({ page: 2, limit: 100, total: 0 });
