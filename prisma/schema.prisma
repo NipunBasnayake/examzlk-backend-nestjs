@@ -131,6 +131,12 @@ enum PaperStatus {
   ARCHIVED
 }
 
+enum StudentEnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  WITHDRAWN
+}
+
 
 model User {
   id                  String                   @id @default(uuid()) @db.Uuid
@@ -192,6 +198,7 @@ model Tenant {
   updatedAt         DateTime                     @updatedAt
   closedAt          DateTime?
   memberships       TenantMembership[]
+  studentProfiles   StudentProfile[]
   invitations       TenantInvitation[]
   roles             Role[]
   roleAssignments   RoleAssignment[]
@@ -236,6 +243,7 @@ model TenantMembership {
   tenant              Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   assignments         RoleAssignment[]
+  studentProfile      StudentProfile?
   invitationsAccepted TenantInvitation[] @relation("AcceptedMembership")
 
   @@unique([tenantId, userId])
@@ -603,6 +611,7 @@ model AcademicClass {
   tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subjects     ClassSubject[]
   examinations ExaminationClass[]
+  studentEnrollments StudentClassEnrollment[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -623,6 +632,51 @@ model ClassSubject {
   @@index([tenantId, subjectId])
 }
 
+
+
+model StudentProfile {
+  id             String             @id @default(uuid()) @db.Uuid
+  tenantId       String             @db.Uuid
+  membershipId   String             @db.Uuid
+  studentNumber  String             @db.VarChar(40)
+  dateOfBirth    DateTime?
+  gender         String?            @db.VarChar(24)
+  guardianName   String?            @db.VarChar(120)
+  guardianPhone  String?            @db.VarChar(32)
+  address        String?            @db.VarChar(500)
+  notes          String?            @db.VarChar(1000)
+  status         AcademicEntityStatus @default(ACTIVE)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  membership     TenantMembership   @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
+  enrollments    StudentClassEnrollment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, membershipId])
+  @@unique([tenantId, studentNumber])
+  @@index([tenantId, status, createdAt])
+}
+
+model StudentClassEnrollment {
+  id              String                 @id @default(uuid()) @db.Uuid
+  tenantId        String                 @db.Uuid
+  studentProfileId String                @db.Uuid
+  classId         String                 @db.Uuid
+  academicYear    Int
+  status          StudentEnrollmentStatus @default(ACTIVE)
+  enrolledAt      DateTime               @default(now())
+  completedAt     DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile          @relation(fields: [tenantId, studentProfileId], references: [tenantId, id], onDelete: Cascade)
+  academicClass   AcademicClass          @relation(fields: [tenantId, classId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, studentProfileId, classId, academicYear])
+  @@index([tenantId, classId, academicYear, status])
+  @@index([tenantId, studentProfileId, status])
+}
 
 model Examination {
   id           String            @id @default(uuid()) @db.Uuid
