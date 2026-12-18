@@ -34,7 +34,7 @@ export class StudentService {
         OR: [
           { studentNumber: { contains: search, mode: 'insensitive' } },
           { membership: { is: { user: { is: { email: { contains: search, mode: 'insensitive' } } } } } },
-          { membership: { is: { user: { is: { profile: { is: { displayName: { contains: search, mode: 'insensitive' } } } } } } },
+          { membership: { is: { user: { is: { profile: { is: { displayName: { contains: search, mode: 'insensitive' } } } } } } } },
         ],
       } : {}),
       ...(query.classId ? {
