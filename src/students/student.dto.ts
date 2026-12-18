@@ -43,3 +43,8 @@ export class CreateStudentEnrollmentDto {
 export class UpdateStudentEnrollmentDto {
   @IsEnum(StudentEnrollmentStatus) status!: StudentEnrollmentStatus;
 }
+
+export class EligibleStudentMembershipQueryDto {
+  @IsOptional() @IsString() @MaxLength(120) q?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit?: number;
+}
