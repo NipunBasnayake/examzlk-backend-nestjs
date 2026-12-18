@@ -82,4 +82,35 @@ describe('StudentService tenant isolation', () => {
     ]));
   });
 
+  it('normalizes student numbers and trims optional profile fields on creation', async () => {
+    prisma.tenantMembership.findFirst.mockResolvedValue({ id: 'membership-a' });
+    prisma.studentProfile.create.mockResolvedValue({ id: 'student-a' });
+    prisma.studentProfile.findFirst.mockResolvedValue({ id: 'student-a', studentNumber: 'STU-001' });
+
+    await service.create('tenant-a', {
+      membershipId: '00000000-0000-4000-8000-000000000001',
+      studentNumber: ' stu-001 ',
+      guardianName: '  Parent Name  ',
+    });
+
+    expect(prisma.studentProfile.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        tenantId: 'tenant-a',
+        membershipId: 'membership-a',
+        studentNumber: 'STU-001',
+        guardianName: 'Parent Name',
+      }),
+    }));
+  });
+
+  it('maps duplicate student profile constraints to a conflict response', async () => {
+    prisma.tenantMembership.findFirst.mockResolvedValue({ id: 'membership-a' });
+    prisma.studentProfile.create.mockRejectedValue({ code: 'P2002' });
+
+    await expect(service.create('tenant-a', {
+      membershipId: '00000000-0000-4000-8000-000000000001',
+      studentNumber: 'STU-001',
+    })).rejects.toMatchObject({ status: 409 });
+  });
+
 });
