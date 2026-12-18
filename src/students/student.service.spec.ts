@@ -113,4 +113,28 @@ describe('StudentService tenant isolation', () => {
     })).rejects.toMatchObject({ status: 409 });
   });
 
+  it('updates a student only inside the active tenant scope', async () => {
+    prisma.studentProfile.findFirst.mockResolvedValue({ id: 'student-a' });
+    prisma.studentProfile.updateMany.mockResolvedValue({ count: 1 });
+
+    await service.update('tenant-a', 'student-a', { guardianName: 'Updated Guardian' });
+
+    expect(prisma.studentProfile.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { tenantId: 'tenant-a', id: 'student-a' },
+      data: expect.objectContaining({ guardianName: 'Updated Guardian' }),
+    }));
+  });
+
+  it('archives only an active student in the selected tenant', async () => {
+    prisma.studentProfile.findFirst.mockResolvedValue({ id: 'student-a' });
+    prisma.studentProfile.updateMany.mockResolvedValue({ count: 1 });
+
+    await service.archive('tenant-a', 'student-a');
+
+    expect(prisma.studentProfile.updateMany).toHaveBeenCalledWith({
+      where: { tenantId: 'tenant-a', id: 'student-a', status: 'ACTIVE' },
+      data: { status: 'ARCHIVED' },
+    });
+  });
+
 });
