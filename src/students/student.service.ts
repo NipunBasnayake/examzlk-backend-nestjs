@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { AcademicEntityStatus, Prisma, StudentEnrollmentStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type {
-  CreateStudentDto, CreateStudentEnrollmentDto, StudentListQueryDto,
+  CreateStudentDto, CreateStudentEnrollmentDto, EligibleStudentMembershipQueryDto, StudentListQueryDto,
   UpdateStudentDto, UpdateStudentEnrollmentDto,
 } from './student.dto';
 
@@ -54,6 +54,31 @@ export class StudentService {
       this.prisma.studentProfile.count({ where }),
     ]);
     return { items, page, limit, total, totalPages: Math.ceil(total / limit) };
+  }
+
+  async eligibleMemberships(tenantId: string, query: EligibleStudentMembershipQueryDto) {
+    const search = query.q?.trim();
+    return this.prisma.tenantMembership.findMany({
+      where: {
+        tenantId,
+        status: 'ACTIVE',
+        tenant: { status: 'ACTIVE' },
+        assignments: { some: { status: 'ACTIVE', role: { code: 'STUDENT', status: 'ACTIVE' } } },
+        studentProfile: null,
+        ...(search ? {
+          user: { is: { OR: [
+            { email: { contains: search, mode: 'insensitive' } },
+            { profile: { is: { displayName: { contains: search, mode: 'insensitive' } } } },
+          ] } },
+        } : {}),
+      },
+      select: {
+        id: true,
+        user: { select: { id: true, email: true, phone: true, profile: { select: { displayName: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(50, Math.max(1, query.limit ?? 25)),
+    });
   }
 
   async get(tenantId: string, id: string) {
