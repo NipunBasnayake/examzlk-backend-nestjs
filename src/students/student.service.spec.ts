@@ -159,4 +159,17 @@ describe('StudentService tenant isolation', () => {
     })).rejects.toMatchObject({ status: 409 });
   });
 
+  it('prevents updating an enrolment outside the student and tenant scope', async () => {
+    prisma.studentClassEnrollment.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.updateEnrollment('tenant-a', 'student-a', 'enrolment-other', {
+      status: 'COMPLETED',
+    })).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prisma.studentClassEnrollment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { tenantId: 'tenant-a', studentProfileId: 'student-a', id: 'enrolment-other' },
+    }));
+    expect(prisma.studentClassEnrollment.findFirst).not.toHaveBeenCalled();
+  });
+
 });
