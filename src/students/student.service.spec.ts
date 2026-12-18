@@ -137,4 +137,26 @@ describe('StudentService tenant isolation', () => {
     });
   });
 
+  it('does not enroll a student from another tenant', async () => {
+    prisma.studentProfile.findFirst.mockResolvedValue(null);
+
+    await expect(service.enroll('tenant-a', 'student-outside-tenant', {
+      classId: '00000000-0000-4000-8000-000000000002',
+      academicYear: 2026,
+    })).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.academicClass.findFirst).not.toHaveBeenCalled();
+    expect(prisma.studentClassEnrollment.create).not.toHaveBeenCalled();
+  });
+
+  it('maps duplicate class enrolments to a conflict response', async () => {
+    prisma.studentProfile.findFirst.mockResolvedValue({ id: 'student-a' });
+    prisma.academicClass.findFirst.mockResolvedValue({ id: 'class-a', academicYear: 2026 });
+    prisma.studentClassEnrollment.create.mockRejectedValue({ code: 'P2002' });
+
+    await expect(service.enroll('tenant-a', 'student-a', {
+      classId: '00000000-0000-4000-8000-000000000002',
+      academicYear: 2026,
+    })).rejects.toMatchObject({ status: 409 });
+  });
+
 });
