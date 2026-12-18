@@ -172,4 +172,25 @@ describe('StudentService tenant isolation', () => {
     expect(prisma.studentClassEnrollment.findFirst).not.toHaveBeenCalled();
   });
 
+  it('returns only active roster enrolments from the selected tenant and year', async () => {
+    prisma.academicClass.findFirst.mockResolvedValue({ id: 'class-a', code: 'C1', name: 'Class 1', academicYear: 2026 });
+    prisma.studentClassEnrollment.findMany.mockResolvedValue([]);
+
+    const result = await service.classRoster('tenant-a', 'class-a', 2026);
+
+    expect(prisma.academicClass.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { tenantId: 'tenant-a', id: 'class-a', status: 'ACTIVE' },
+    }));
+    expect(prisma.studentClassEnrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        tenantId: 'tenant-a',
+        classId: 'class-a',
+        academicYear: 2026,
+        status: 'ACTIVE',
+        studentProfile: { status: 'ACTIVE' },
+      }),
+    }));
+    expect(result.total).toBe(0);
+  });
+
 });
