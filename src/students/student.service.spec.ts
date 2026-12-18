@@ -7,7 +7,7 @@ describe('StudentService tenant isolation', () => {
       findMany: jest.fn(), count: jest.fn(), findFirst: jest.fn(),
       create: jest.fn(), updateMany: jest.fn(),
     },
-    tenantMembership: { findFirst: jest.fn() },
+    tenantMembership: { findFirst: jest.fn(), findMany: jest.fn() },
     academicClass: { findFirst: jest.fn() },
     studentClassEnrollment: { create: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
   };
@@ -191,6 +191,35 @@ describe('StudentService tenant isolation', () => {
       }),
     }));
     expect(result.total).toBe(0);
+  });
+
+  it('lists only eligible STUDENT memberships in the requested tenant', async () => {
+    prisma.tenantMembership.findMany.mockResolvedValue([]);
+
+    await service.eligibleMemberships('tenant-a', { q: '  learner  ', limit: 10 });
+
+    expect(prisma.tenantMembership.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        tenantId: 'tenant-a',
+        status: 'ACTIVE',
+        tenant: { status: 'ACTIVE' },
+        assignments: { some: { status: 'ACTIVE', role: { code: 'STUDENT', status: 'ACTIVE' } } },
+        studentProfile: null,
+        user: { is: { OR: expect.arrayContaining([
+          { email: { contains: 'learner', mode: 'insensitive' } },
+          { profile: { is: { displayName: { contains: 'learner', mode: 'insensitive' } } } },
+        ]) } },
+      }),
+      take: 10,
+    }));
+  });
+
+  it('caps eligible membership lookups to fifty records', async () => {
+    prisma.tenantMembership.findMany.mockResolvedValue([]);
+
+    await service.eligibleMemberships('tenant-a', { limit: 500 });
+
+    expect(prisma.tenantMembership.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 50 }));
   });
 
 });
