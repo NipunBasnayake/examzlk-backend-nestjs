@@ -6,7 +6,7 @@ import { AuditService } from '../security/audit.service';
 import { WorkspaceGuard, type WorkspaceRequest } from '../tenants/tenant.guard';
 import { RequireWorkspacePermissions, WorkspacePermissionGuard } from '../tenants/workspace-permission.guard';
 import {
-  CreateStudentDto, CreateStudentEnrollmentDto, StudentListQueryDto,
+  CreateStudentDto, CreateStudentEnrollmentDto, EligibleStudentMembershipQueryDto, StudentListQueryDto,
   UpdateStudentDto, UpdateStudentEnrollmentDto,
 } from './student.dto';
 import { StudentService } from './student.service';
@@ -46,6 +46,15 @@ export class StudentController {
     @Param('classId', new ParseUUIDPipe({ version: '4' })) classId: string,
   ) {
     return this.students.classRoster(req.workspace!.tenantId, classId);
+  }
+
+  @Get('eligible-memberships')
+  @RequireWorkspacePermissions('student.manage')
+  eligibleMemberships(
+    @Req() req: WorkspaceRequest,
+    @Query() query: EligibleStudentMembershipQueryDto,
+  ) {
+    return this.students.eligibleMemberships(req.workspace!.tenantId, query);
   }
 
   @Get(':id')
