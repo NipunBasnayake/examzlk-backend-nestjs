@@ -58,4 +58,28 @@ describe('StudentService tenant isolation', () => {
       where: { tenantId: 'tenant-b', id: 'student-a' },
     }));
   });
+  it('combines normalized text search with tenant-scoped class and year filters', async () => {
+    prisma.studentProfile.findMany.mockResolvedValue([]);
+    prisma.studentProfile.count.mockResolvedValue(0);
+
+    await service.list('tenant-a', {
+      q: '  Ada  ',
+      classId: '00000000-0000-4000-8000-000000000002',
+      academicYear: 2026,
+      page: 1,
+      limit: 10,
+    });
+
+    const args = prisma.studentProfile.findMany.mock.calls[0][0];
+    expect(args.where).toMatchObject({
+      tenantId: 'tenant-a',
+      status: 'ACTIVE',
+      enrollments: { some: { classId: '00000000-0000-4000-8000-000000000002', academicYear: 2026, status: 'ACTIVE' } },
+    });
+    expect(args.where.OR).toEqual(expect.arrayContaining([
+      { studentNumber: { contains: 'Ada', mode: 'insensitive' } },
+      { membership: { is: { user: { is: { email: { contains: 'Ada', mode: 'insensitive' } } } } } },
+    ]));
+  });
+
 });
