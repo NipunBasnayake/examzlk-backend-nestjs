@@ -13,5 +13,6 @@ import { AcademicModule } from './academic/academic.module';
 import { ExaminationModule } from './examinations/examination.module';
 import { QuestionModule } from './questions/question.module';
 import { PaperModule } from './papers/paper.module';
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnvironment }), DatabaseModule, SecurityModule, HealthModule, AuthModule, TenantModule, InvitationModule, AcademicModule, ExaminationModule, QuestionModule, PaperModule], controllers: [AppController] })
+import { StudentModule } from './students/student.module';
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnvironment }), DatabaseModule, SecurityModule, HealthModule, AuthModule, TenantModule, InvitationModule, AcademicModule, ExaminationModule, QuestionModule, PaperModule, StudentModule], controllers: [AppController] })
 export class AppModule {}
