@@ -207,6 +207,7 @@ model Tenant {
   studentProfiles   StudentProfile[]
   studentEnrollments StudentClassEnrollment[]
   examAttempts ExamAttempt[]
+  examAttemptAnswers ExamAttemptAnswer[]
   invitations       TenantInvitation[]
   roles             Role[]
   roleAssignments   RoleAssignment[]
@@ -743,6 +744,7 @@ model ExaminationSession {
   id                     String                   @id @default(uuid()) @db.Uuid
   tenantId               String                   @db.Uuid
   examinationSubjectId   String                   @db.Uuid
+  paperId                String?                  @db.Uuid
   startsAt               DateTime
   endsAt                 DateTime
   venue                  String?                  @db.VarChar(160)
@@ -752,6 +754,7 @@ model ExaminationSession {
   updatedAt              DateTime                 @updatedAt
   tenant                 Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   examinationSubject     ExaminationSubject       @relation(fields: [tenantId, examinationSubjectId], references: [tenantId, id], onDelete: Cascade)
+  paper                  Paper?                   @relation(fields: [tenantId, paperId], references: [tenantId, id], onDelete: Restrict)
 
   examAttempts ExamAttempt[]
 
@@ -931,6 +934,7 @@ model Paper {
   tenant          Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subject         Subject      @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
   questions       PaperQuestion[]
+  sessions        ExaminationSession[]
   examAttempts    ExamAttempt[]
 
   @@unique([tenantId, id])
@@ -991,6 +995,7 @@ model ExamAttemptAnswer {
   answer     Json
   savedAt    DateTime   @updatedAt
   createdAt  DateTime   @default(now())
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   attempt    ExamAttempt @relation(fields: [tenantId, attemptId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, attemptId, questionId])

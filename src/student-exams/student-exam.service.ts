@@ -25,26 +25,19 @@ export class StudentExamService {
     if (!classIds.length) return { items: [], activeAttempts: [] };
     const now = new Date();
     const sessions = await this.prisma.examinationSession.findMany({
-      where: { tenantId, status: 'SCHEDULED', endsAt: { gt: now }, examinationSubject: {
+      where: { tenantId, status: 'SCHEDULED', endsAt: { gt: now }, paper: { is: { status: 'READY' } }, examinationSubject: {
         examination: { status: 'SCHEDULED', classes: { some: { tenantId, classId: { in: classIds } } } },
       } },
-      include: { examinationSubject: { include: {
+      include: { paper: { include: { _count: { select: { questions: true } } } }, examinationSubject: { include: {
         subject: { select: { id: true, code: true, name: true } },
         examination: { include: { classes: { select: { classId: true } } } },
       } } },
       orderBy: { startsAt: 'asc' }, take: 100,
     });
-    const subjectIds = [...new Set(sessions.map(s => s.examinationSubject.subjectId))];
-    const years = [...new Set(student.enrollments.map(e => e.academicYear))];
-    const papers = await this.prisma.paper.findMany({
-      where: { tenantId, subjectId: { in: subjectIds }, academicYear: { in: years }, status: 'READY' },
-      include: { _count: { select: { questions: true } } },
-      orderBy: [{ publishedAt: 'desc' }, { updatedAt: 'desc' }],
-    });
     const items = sessions.filter(session => session.examinationSubject.examination.classes.some(link => classIds.includes(link.classId)))
       .map(session => {
         const enrollment = student.enrollments.find(e => session.examinationSubject.examination.classes.some(c => c.classId === e.classId) && e.academicYear === session.examinationSubject.examination.academicYear);
-        const paper = papers.find(p => p.subjectId === session.examinationSubject.subjectId && p.academicYear === session.examinationSubject.examination.academicYear);
+        const paper = session.paper;
         return {
           id: session.id, startsAt: session.startsAt, endsAt: session.endsAt, venue: session.venue,
           instructions: session.instructions, subject: session.examinationSubject.subject,
@@ -65,18 +58,14 @@ export class StudentExamService {
     const student = await this.student(tenantId, membershipId);
     const now = new Date();
     const session = await this.prisma.examinationSession.findFirst({
-      where: { tenantId, id: sessionId, status: 'SCHEDULED', startsAt: { lte: now }, endsAt: { gt: now }, examinationSubject: { examination: { status: 'SCHEDULED' } } },
-      include: { examinationSubject: { include: { examination: { include: { classes: true } } } } },
+      where: { tenantId, id: sessionId, status: 'SCHEDULED', startsAt: { lte: now }, endsAt: { gt: now }, paper: { is: { status: 'READY' } }, examinationSubject: { examination: { status: 'SCHEDULED' } } },
+      include: { paper: { include: { questions: { orderBy: { displayOrder: 'asc' } } } }, examinationSubject: { include: { examination: { include: { classes: true } } } } },
     });
     if (!session) throw new NotFoundException('This examination session is not currently available');
     const eligible = student.enrollments.some(e => e.academicYear === session.examinationSubject.examination.academicYear && session.examinationSubject.examination.classes.some(c => c.classId === e.classId));
     if (!eligible) throw new NotFoundException('You are not enrolled in a class assigned to this examination');
-    const paper = await this.prisma.paper.findFirst({
-      where: { tenantId, subjectId: session.examinationSubject.subjectId, academicYear: session.examinationSubject.examination.academicYear, status: 'READY' },
-      include: { questions: { orderBy: { displayOrder: 'asc' } } },
-      orderBy: [{ publishedAt: 'desc' }, { updatedAt: 'desc' }],
-    });
-    if (!paper || !paper.questions.length) throw new ConflictException('The examination paper is not published yet');
+    const paper = session.paper;
+    if (!paper || !paper.questions.length) throw new ConflictException('The examination session has no published paper assigned');
     const existing = await this.prisma.examAttempt.findFirst({ where: { tenantId, studentProfileId: student.id, examinationSessionId: session.id } });
     if (existing) {
       if (existing.status === ExamAttemptStatus.IN_PROGRESS && existing.expiresAt > now) return this.getAttempt(tenantId, membershipId, existing.id);

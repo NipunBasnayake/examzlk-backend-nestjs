@@ -14,3 +14,8 @@ ALTER TABLE "ExamAttempt" ADD CONSTRAINT "ExamAttempt_tenantId_examinationSessio
 ALTER TABLE "ExamAttempt" ADD CONSTRAINT "ExamAttempt_tenantId_paperId_fkey" FOREIGN KEY ("tenantId","paperId") REFERENCES "Paper"("tenantId","id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "ExamAttemptAnswer" ADD CONSTRAINT "ExamAttemptAnswer_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ExamAttemptAnswer" ADD CONSTRAINT "ExamAttemptAnswer_tenantId_attemptId_fkey" FOREIGN KEY ("tenantId","attemptId") REFERENCES "ExamAttempt"("tenantId","id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Bind each scheduled online session to the exact published paper it delivers.
+ALTER TABLE "ExaminationSession" ADD COLUMN "paperId" UUID;
+CREATE INDEX "ExaminationSession_tenantId_paperId_idx" ON "ExaminationSession"("tenantId", "paperId");
+ALTER TABLE "ExaminationSession" ADD CONSTRAINT "ExaminationSession_tenantId_paperId_fkey" FOREIGN KEY ("tenantId", "paperId") REFERENCES "Paper"("tenantId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;

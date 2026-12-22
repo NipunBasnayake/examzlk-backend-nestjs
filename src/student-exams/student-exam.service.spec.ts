@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { presentStudentQuestion } from './student-exam.service';
 describe('presentStudentQuestion', () => {
   it('returns the student snapshot without answer or marking fields', () => {
