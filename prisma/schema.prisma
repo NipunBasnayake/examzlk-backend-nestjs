@@ -137,6 +137,12 @@ enum StudentEnrollmentStatus {
   WITHDRAWN
 }
 
+enum ExamAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+}
+
 
 model User {
   id                  String                   @id @default(uuid()) @db.Uuid
@@ -200,6 +206,7 @@ model Tenant {
   memberships       TenantMembership[]
   studentProfiles   StudentProfile[]
   studentEnrollments StudentClassEnrollment[]
+  examAttempts ExamAttempt[]
   invitations       TenantInvitation[]
   roles             Role[]
   roleAssignments   RoleAssignment[]
@@ -652,6 +659,7 @@ model StudentProfile {
   tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   membership     TenantMembership   @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
   enrollments    StudentClassEnrollment[]
+  examAttempts   ExamAttempt[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, membershipId])
@@ -745,6 +753,9 @@ model ExaminationSession {
   tenant                 Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   examinationSubject     ExaminationSubject       @relation(fields: [tenantId, examinationSubjectId], references: [tenantId, id], onDelete: Cascade)
 
+  examAttempts ExamAttempt[]
+
+  @@unique([tenantId, id])
   @@index([tenantId, startsAt, status])
   @@index([tenantId, examinationSubjectId])
 }
@@ -920,6 +931,7 @@ model Paper {
   tenant          Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subject         Subject      @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
   questions       PaperQuestion[]
+  examAttempts    ExamAttempt[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status, academicYear])
@@ -944,4 +956,43 @@ model PaperQuestion {
   @@unique([tenantId, paperId, questionId])
   @@index([tenantId, paperId, displayOrder])
   @@index([tenantId, questionId])
+}
+
+
+model ExamAttempt {
+  id              String            @id @default(uuid()) @db.Uuid
+  tenantId        String            @db.Uuid
+  studentProfileId String           @db.Uuid
+  examinationSessionId String       @db.Uuid
+  paperId         String            @db.Uuid
+  status          ExamAttemptStatus @default(IN_PROGRESS)
+  startedAt       DateTime          @default(now())
+  expiresAt       DateTime
+  submittedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  studentProfile  StudentProfile    @relation(fields: [tenantId, studentProfileId], references: [tenantId, id], onDelete: Cascade)
+  examinationSession ExaminationSession @relation(fields: [tenantId, examinationSessionId], references: [tenantId, id], onDelete: Cascade)
+  paper           Paper             @relation(fields: [tenantId, paperId], references: [tenantId, id], onDelete: Restrict)
+  answers         ExamAttemptAnswer[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, studentProfileId, examinationSessionId])
+  @@index([tenantId, studentProfileId, status])
+  @@index([tenantId, expiresAt, status])
+}
+
+model ExamAttemptAnswer {
+  id         String     @id @default(uuid()) @db.Uuid
+  tenantId   String     @db.Uuid
+  attemptId  String     @db.Uuid
+  questionId String     @db.Uuid
+  answer     Json
+  savedAt    DateTime   @updatedAt
+  createdAt  DateTime   @default(now())
+  attempt    ExamAttempt @relation(fields: [tenantId, attemptId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, attemptId, questionId])
+  @@index([tenantId, attemptId, savedAt])
 }
