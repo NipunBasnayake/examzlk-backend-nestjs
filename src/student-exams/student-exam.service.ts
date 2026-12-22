@@ -77,7 +77,20 @@ export class StudentExamService {
       const attempt = await this.prisma.examAttempt.create({ data: { tenantId, studentProfileId: student.id, examinationSessionId: session.id, paperId: paper.id, startedAt: now, expiresAt } });
       return this.getAttempt(tenantId, membershipId, attempt.id);
     } catch (error) {
-      if (this.isUnique(error)) throw new ConflictException('An attempt already exists for this examination session');
+      if (this.isUnique(error)) {
+        // A concurrent start may have won the unique constraint. Recover that
+        // attempt instead of making the second request appear to fail.
+        const concurrent = await this.prisma.examAttempt.findFirst({
+          where: { tenantId, studentProfileId: student.id, examinationSessionId: session.id },
+        });
+        if (concurrent?.status === ExamAttemptStatus.IN_PROGRESS && concurrent.expiresAt > new Date()) {
+          return this.getAttempt(tenantId, membershipId, concurrent.id);
+        }
+        if (concurrent?.status === ExamAttemptStatus.SUBMITTED) {
+          throw new ConflictException('This examination has already been submitted');
+        }
+        throw new ConflictException('The examination attempt has expired');
+      }
       throw error;
     }
   }
@@ -103,22 +116,39 @@ export class StudentExamService {
 
   async saveAnswer(tenantId: string, membershipId: string, attemptId: string, questionId: string, answer: Record<string, unknown>) {
     const student = await this.student(tenantId, membershipId);
-    const attempt = await this.prisma.examAttempt.findFirst({ where: { tenantId, id: attemptId, studentProfileId: student.id } });
-    if (!attempt) throw new NotFoundException('Examination attempt not found');
-    const now = new Date();
-    if (attempt.status !== ExamAttemptStatus.IN_PROGRESS || attempt.expiresAt <= now) {
-      if (attempt.status === ExamAttemptStatus.IN_PROGRESS) await this.prisma.examAttempt.updateMany({ where: { tenantId, id: attempt.id, status: ExamAttemptStatus.IN_PROGRESS }, data: { status: ExamAttemptStatus.EXPIRED } });
-      throw new ConflictException('This examination attempt is no longer accepting answers');
-    }
-    const question = await this.prisma.paperQuestion.findFirst({ where: { tenantId, paperId: attempt.paperId, questionId }, select: { id: true } });
-    if (!question) throw new NotFoundException('Question is not part of this examination');
-    const saved = await this.prisma.examAttemptAnswer.upsert({
-      where: { tenantId_attemptId_questionId: { tenantId, attemptId, questionId } },
-      create: { tenantId, attemptId, questionId, answer: answer as Prisma.InputJsonValue },
-      update: { answer: answer as Prisma.InputJsonValue },
-      select: { questionId: true, savedAt: true },
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize answer writes against submission by locking the attempt row.
+      // A write that waits behind submission will observe the submitted state.
+      const attempts = await tx.$queryRaw<Array<{
+        id: string;
+        status: ExamAttemptStatus;
+        expiresAt: Date;
+        paperId: string;
+      }>>(Prisma.sql`SELECT "id", "status", "expiresAt", "paperId"
+        FROM "ExamAttempt"
+        WHERE "tenantId" = ${tenantId}::uuid
+          AND "id" = ${attemptId}::uuid
+          AND "studentProfileId" = ${student.id}::uuid
+        FOR UPDATE`);
+      const attempt = attempts[0];
+      if (!attempt) throw new NotFoundException('Examination attempt not found');
+      const now = new Date();
+      if (attempt.status !== ExamAttemptStatus.IN_PROGRESS || attempt.expiresAt <= now) {
+        throw new ConflictException('This examination attempt is no longer accepting answers');
+      }
+      const question = await tx.paperQuestion.findFirst({
+        where: { tenantId, paperId: attempt.paperId, questionId },
+        select: { id: true },
+      });
+      if (!question) throw new NotFoundException('Question is not part of this examination');
+      const saved = await tx.examAttemptAnswer.upsert({
+        where: { tenantId_attemptId_questionId: { tenantId, attemptId, questionId } },
+        create: { tenantId, attemptId, questionId, answer: answer as Prisma.InputJsonValue },
+        update: { answer: answer as Prisma.InputJsonValue },
+        select: { questionId: true, savedAt: true },
+      });
+      return { saved: true, questionId: saved.questionId, savedAt: saved.savedAt, serverTime: now };
     });
-    return { saved: true, questionId: saved.questionId, savedAt: saved.savedAt, serverTime: now };
   }
 
   async submit(tenantId: string, membershipId: string, attemptId: string) {
