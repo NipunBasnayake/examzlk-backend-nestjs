@@ -30,6 +30,7 @@ export class ConfigureExaminationDto {
 }
 export class CreateSessionDto {
   @IsUUID('4') examinationSubjectId!: string;
+  @IsOptional() @IsUUID('4') paperId?: string;
   @IsDateString() startsAt!: string;
   @IsDateString() endsAt!: string;
   @IsOptional() @IsString() @MaxLength(160) venue?: string;
