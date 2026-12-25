@@ -9,7 +9,7 @@ const permissions = [
   ['tenant.read', 'View tenant context'], ['tenant.manage', 'Manage tenant settings'], ['membership.manage', 'Manage tenant memberships'],
   ['branch.read', 'View branches'], ['subject.read', 'View subjects'], ['subject.manage', 'Manage subjects'], ['class.read', 'View classes'], ['class.manage', 'Manage classes'], ['examination.read', 'View examinations'], ['examination.manage', 'Manage examinations'],
   ['question.read', 'View question bank'], ['question.create', 'Create questions'], ['question.update', 'Update draft questions'], ['question.archive', 'Archive questions'], ['question.review', 'Review questions'], ['question.answer.read', 'View answer keys and marking schemes'], ['question.import', 'Import questions'], ['question.export', 'Export questions'], ['topic.manage', 'Manage subject topics'], ['paper.read', 'View assessment papers'], ['paper.create', 'Create assessment papers'], ['paper.update', 'Edit draft assessment papers'], ['paper.publish', 'Publish validated assessment papers'], ['paper.archive', 'Archive assessment papers'], ['audit.read', 'View tenant audit and security events'],
-  ['marking.manage', 'Manage marking tasks'], ['results.read', 'View results'], ['analytics.read', 'View analytics'],
+  ['marking.manage', 'Manage marking tasks'], ['results.read', 'View results'], ['results.publish', 'Publish verified examination results'], ['analytics.read', 'View analytics'],
   ['student.read', 'View student profiles and class rosters'], ['student.manage', 'Create, update and archive student profiles'], ['enrollment.manage', 'Manage student class enrolments'],
 ] as const;
 const roles = [
