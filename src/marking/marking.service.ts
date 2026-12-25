@@ -131,7 +131,23 @@ export class MarkingService {
   async autoGrade(tenantId: string, attemptId: string, markerUserId: string) {
     const attempt = await this.prisma.examAttempt.findFirst({
       where: { tenantId, id: attemptId, status: ExamAttemptStatus.SUBMITTED },
-      include: { paper: { include: { questions: { include: { question: { select: { type: true, answer: { select: { answerKey: true } } } } } } }, answers: true },
+      include: {
+        paper: {
+          include: {
+            questions: {
+              include: {
+                question: {
+                  select: {
+                    type: true,
+                    answer: { select: { answerKey: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        answers: true,
+      },
     });
     if (!attempt) throw new NotFoundException('Submitted examination attempt not found');
     const published = await this.prisma.examResult.findFirst({ where: { tenantId, attemptId, status: ExamResultStatus.PUBLISHED } });
