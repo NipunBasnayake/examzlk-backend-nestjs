@@ -75,14 +75,20 @@ export class ExaminationService {
     return this.prisma.examination.update({ where: { id }, data: { status: 'ARCHIVED' } });
   }
   async createSession(tenantId: string, examinationId: string, dto: CreateSessionDto) {
-    await this.requireEditable(tenantId, examinationId);
+    const examination = await this.requireEditable(tenantId, examinationId);
     const subject = await this.prisma.examinationSubject.findFirst({ where: { id: dto.examinationSubjectId, tenantId, examinationId } });
     if (!subject) throw new NotFoundException('Examination subject not found');
+    let paperId: string | null = null;
+    if (dto.paperId) {
+      const paper = await this.prisma.paper.findFirst({ where: { tenantId, id: dto.paperId, subjectId: subject.subjectId, academicYear: examination.academicYear, status: 'READY' }, select: { id: true } });
+      if (!paper) throw new BadRequestException('Select a published paper for this examination subject and academic year');
+      paperId = paper.id;
+    }
     const startsAt = new Date(dto.startsAt), endsAt = new Date(dto.endsAt);
     if (endsAt <= startsAt) throw new BadRequestException('Session end must be after its start');
     const clash = dto.venue?.trim() ? await this.prisma.examinationSession.findFirst({ where: { tenantId, venue: dto.venue.trim(), status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } } }) : null;
     if (clash) throw new ConflictException('This venue is already booked during the selected time');
-    const session = await this.prisma.examinationSession.create({ data: { tenantId, examinationSubjectId: subject.id, startsAt, endsAt, venue: dto.venue?.trim() || null, instructions: dto.instructions?.trim() || null } });
+    const session = await this.prisma.examinationSession.create({ data: { tenantId, examinationSubjectId: subject.id, paperId, startsAt, endsAt, venue: dto.venue?.trim() || null, instructions: dto.instructions?.trim() || null } });
     await this.prisma.examination.update({ where: { id: examinationId }, data: { status: 'SCHEDULED' } });
     return session;
   }
