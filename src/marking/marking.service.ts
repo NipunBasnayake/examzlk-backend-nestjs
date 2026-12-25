@@ -20,6 +20,9 @@ function comparableAnswer(value: unknown): unknown {
   if ('optionKeys' in record) return record.optionKeys;
   if ('selectedOptionKey' in record) return record.selectedOptionKey;
   if ('optionKey' in record) return record.optionKey;
+  if ('correctOptionKeys' in record) return record.correctOptionKeys;
+  if ('correctOptionKey' in record) return record.correctOptionKey;
+  if ('answer' in record) return record.answer;
   if ('value' in record) return record.value;
   return value;
 }
@@ -95,6 +98,8 @@ export class MarkingService {
       include: { paper: { include: { questions: { include: { question: { select: { type: true, answer: { select: { answerKey: true } } } } } } }, answers: true },
     });
     if (!attempt) throw new NotFoundException('Submitted examination attempt not found');
+    const published = await this.prisma.examResult.findFirst({ where: { tenantId, attemptId, status: ExamResultStatus.PUBLISHED } });
+    if (published) throw new ConflictException('Published results cannot be changed');
     const answers = new Map(attempt.answers.map(item => [item.questionId, item.answer]));
     const autoTypes = new Set(['MCQ_SINGLE', 'MCQ_MULTIPLE', 'TRUE_FALSE']);
     await this.prisma.$transaction(async tx => {
@@ -121,6 +126,8 @@ export class MarkingService {
     if (!attempt) throw new NotFoundException('Submitted examination attempt not found');
     const question = attempt.paper.questions.find(item => item.questionId === questionId);
     if (!question) throw new NotFoundException('Question is not part of this examination paper');
+    const published = await this.prisma.examResult.findFirst({ where: { tenantId, attemptId, status: ExamResultStatus.PUBLISHED } });
+    if (published) throw new ConflictException('Published results cannot be changed');
     if (awardedMarks > question.marks) throw new BadRequestException('Awarded marks cannot exceed the question maximum');
     await this.prisma.examQuestionMark.upsert({
       where: { tenantId_attemptId_questionId: { tenantId, attemptId, questionId } },
