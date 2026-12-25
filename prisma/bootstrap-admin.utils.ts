@@ -21,8 +21,9 @@ export function readBootstrapAdminConfig(env: Environment = process.env): Bootst
   if (!displayName || displayName.length < 2 || displayName.length > 100) {
     throw new Error('BOOTSTRAP_ADMIN_NAME (display name) must contain between 2 and 100 characters.');
   }
-  if (!password || password.length < 16) {
-    throw new Error('BOOTSTRAP_ADMIN_PASSWORD must contain at least 16 characters.');
+  const minimumPasswordLength = env.NODE_ENV === 'production' ? 16 : 8;
+  if (!password || password.length < minimumPasswordLength) {
+    throw new Error(`BOOTSTRAP_ADMIN_PASSWORD must contain at least ${minimumPasswordLength} characters${env.NODE_ENV === 'production' ? ' in production' : ' in development'}.`);
   }
 
   return { email, displayName, password };

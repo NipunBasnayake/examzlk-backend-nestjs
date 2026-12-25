@@ -28,6 +28,11 @@ describe('readBootstrapAdminConfig', () => {
 
   it('rejects weak bootstrap passwords', () => {
     expect(() => readBootstrapAdminConfig({ ...valid, BOOTSTRAP_ADMIN_PASSWORD: 'short' }))
+      .toThrow(/at least 8 characters/i);
+  });
+
+  it('requires the stronger bootstrap password policy in production', () => {
+    expect(() => readBootstrapAdminConfig({ ...valid, NODE_ENV: 'production', BOOTSTRAP_ADMIN_PASSWORD: 'Admin@123' }))
       .toThrow(/at least 16 characters/i);
   });
 

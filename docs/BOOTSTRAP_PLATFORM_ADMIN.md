@@ -5,7 +5,7 @@ This runbook creates the first global EXAMZ.LK platform administrator. It does n
 ## Security properties
 
 - The bootstrap is disabled unless `BOOTSTRAP_ADMIN_ENABLED=true` is explicitly set.
-- The administrator password must be at least 16 characters and is stored only as an Argon2id hash.
+- Development bootstrap passwords must be at least 8 characters; production bootstrap passwords must be at least 16 characters. Passwords are stored only as Argon2id hashes.
 - The user, credential, global role assignment, role permissions, audit record, and critical security event are written in one serializable database transaction.
 - It refuses to elevate an existing ordinary user and refuses to create a second active platform super-admin.
 - It never prints the password or password hash.
@@ -62,7 +62,7 @@ Inject the four `BOOTSTRAP_ADMIN_*` variables through the deployment platform's 
 ## Troubleshooting
 
 - **Bootstrap disabled:** set `BOOTSTRAP_ADMIN_ENABLED=true` only for the controlled run.
-- **Invalid password:** provide at least 16 characters.
+- **Invalid password:** provide at least 8 characters in development or 16 characters in production.
 - **Account already exists:** the command intentionally refuses privilege escalation. Verify ownership and use an audited, separately approved admin-grant procedure.
 - **Platform super-admin already initialized:** do not delete or replace the existing assignment to rerun bootstrap. Sign in with the existing admin account and manage additional administrators through a future audited platform-admin workflow.
 - **Database connection/migration error:** verify `DATABASE_URL` and confirm `npm run prisma:migrate:deploy` succeeds before retrying.

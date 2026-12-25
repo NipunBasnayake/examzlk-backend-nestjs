@@ -131,7 +131,18 @@ export class MarkingService {
   async autoGrade(tenantId: string, attemptId: string, markerUserId: string) {
     const attempt = await this.prisma.examAttempt.findFirst({
       where: { tenantId, id: attemptId, status: ExamAttemptStatus.SUBMITTED },
-      include: { paper: { include: { questions: { include: { question: { select: { type: true, answer: { select: { answerKey: true } } } } } } }, answers: true },
+      include: {
+        paper: {
+          include: {
+            questions: {
+              include: {
+                question: { select: { type: true, answer: { select: { answerKey: true } } } },
+              },
+            },
+          },
+        },
+        answers: true,
+      },
     });
     if (!attempt) throw new NotFoundException('Submitted examination attempt not found');
     const published = await this.prisma.examResult.findFirst({ where: { tenantId, attemptId, status: ExamResultStatus.PUBLISHED } });
@@ -201,7 +212,24 @@ export class MarkingService {
   async results(tenantId: string) {
     return this.prisma.examResult.findMany({
       where: { tenantId, status: ExamResultStatus.PUBLISHED },
-      include: { attempt: { include: { studentProfile: { select: { studentNumber: true } }, paper: { select: { title: true } }, examinationSession: { include: { examinationSubject: { include: { examination: { select: { title: true } }, subject: { select: { name: true } } } } } } } } },
+      include: {
+        attempt: {
+          include: {
+            studentProfile: { select: { studentNumber: true } },
+            paper: { select: { title: true } },
+            examinationSession: {
+              include: {
+                examinationSubject: {
+                  include: {
+                    examination: { select: { title: true } },
+                    subject: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       orderBy: { publishedAt: 'desc' },
       take: 200,
     });
@@ -212,7 +240,23 @@ export class MarkingService {
     if (!student) throw new NotFoundException('Active student profile not found');
     return this.prisma.examResult.findMany({
       where: { tenantId, status: ExamResultStatus.PUBLISHED, attempt: { is: { studentProfileId: student.id } } },
-      include: { attempt: { include: { paper: { select: { title: true } }, examinationSession: { include: { examinationSubject: { include: { examination: { select: { title: true } }, subject: { select: { name: true } } } } } } } },
+      include: {
+        attempt: {
+          include: {
+            paper: { select: { title: true } },
+            examinationSession: {
+              include: {
+                examinationSubject: {
+                  include: {
+                    examination: { select: { title: true } },
+                    subject: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       orderBy: { publishedAt: 'desc' },
     });
   }
