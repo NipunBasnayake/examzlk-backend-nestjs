@@ -154,7 +154,7 @@ export class MarkingService {
           const content = selectedOption?.content && typeof selectedOption.content === 'object'
             ? (selectedOption.content as JsonRecord).text
             : selectedOption?.content;
-          const booleanAnswer = booleanFromOption(content) ?? booleanFromOption(selectedKey) ?? booleanFromOption(raw.value);
+          const booleanAnswer = booleanFromOption(content) ?? booleanFromOption(selectedKey) ?? booleanFromOption(raw.value) ?? booleanFromOption(raw.text);
           const expectedBoolean = item.question.answer.answerKey && typeof item.question.answer.answerKey === 'object'
             ? (item.question.answer.answerKey as JsonRecord).value
             : null;
