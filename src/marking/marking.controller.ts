@@ -41,7 +41,7 @@ export class MarkingController {
   }
 
   @Post('marking/attempts/:attemptId/publish')
-  @RequireWorkspacePermissions('results.read')
+  @RequireWorkspacePermissions('results.publish')
   async publish(@Req() req: WorkspaceRequest, @Param('attemptId', new ParseUUIDPipe({ version: '4' })) id: string) {
     const result = await this.marking.publish(req.workspace!.tenantId, id);
     await this.record(req, 'exam_result.publish', id);
