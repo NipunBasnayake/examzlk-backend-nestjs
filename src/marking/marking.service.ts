@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ExamAttemptStatus, ExamResultStatus, Prisma } from '@prisma/client';
+import { ExamAttemptStatus, ExamResultStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 
 type JsonRecord = Record<string, unknown>;
