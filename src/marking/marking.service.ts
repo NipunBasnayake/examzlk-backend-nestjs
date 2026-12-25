@@ -10,7 +10,16 @@ function canonical(value: unknown): string {
     const record = value as JsonRecord;
     return '{' + Object.keys(record).sort().map(key => JSON.stringify(key) + ':' + canonical(record[key])).join(',') + '}';
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? 'undefined';
+}
+
+function booleanFromOption(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value;
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  if (['true', 'yes', '1', 't'].includes(normalized)) return true;
+  if (['false', 'no', '0', 'f'].includes(normalized)) return false;
+  return null;
 }
 
 function comparableAnswer(value: unknown): unknown {
@@ -105,9 +114,27 @@ export class MarkingService {
     await this.prisma.$transaction(async tx => {
       for (const item of attempt.paper.questions) {
         if (!autoTypes.has(item.question.type) || !item.question.answer?.answerKey) continue;
-        const submitted = comparableAnswer(answers.get(item.questionId));
+        const rawAnswer = answers.get(item.questionId);
+        const submitted = comparableAnswer(rawAnswer);
         const expected = comparableAnswer(item.question.answer.answerKey);
-        const correct = canonical(submitted) === canonical(expected);
+        let correct = false;
+        if (item.question.type === 'TRUE_FALSE') {
+          const raw = rawAnswer && typeof rawAnswer === 'object' ? rawAnswer as JsonRecord : {};
+          const selectedKey = Array.isArray(raw.selectedOptionKeys) ? raw.selectedOptionKeys[0] : undefined;
+          const snapshot = item.questionSnapshot && typeof item.questionSnapshot === 'object' ? item.questionSnapshot as JsonRecord : {};
+          const options = Array.isArray(snapshot.options) ? snapshot.options as JsonRecord[] : [];
+          const selectedOption = options.find(option => option.optionKey === selectedKey);
+          const content = selectedOption?.content && typeof selectedOption.content === 'object'
+            ? (selectedOption.content as JsonRecord).text
+            : selectedOption?.content;
+          const booleanAnswer = booleanFromOption(content) ?? booleanFromOption(selectedKey) ?? booleanFromOption(raw.value);
+          const expectedBoolean = item.question.answer.answerKey && typeof item.question.answer.answerKey === 'object'
+            ? (item.question.answer.answerKey as JsonRecord).value
+            : null;
+          correct = typeof expectedBoolean === 'boolean' && booleanAnswer === expectedBoolean;
+        } else {
+          correct = canonical(submitted) === canonical(expected);
+        }
         await tx.examQuestionMark.upsert({
           where: { tenantId_attemptId_questionId: { tenantId, attemptId, questionId: item.questionId } },
           update: { awardedMarks: correct ? item.marks : 0, feedback: null, autoMarked: true, markerUserId, markedAt: new Date() },
