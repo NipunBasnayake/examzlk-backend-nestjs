@@ -10,7 +10,7 @@ const permissions = [
   ['branch.read', 'View branches'], ['subject.read', 'View subjects'], ['subject.manage', 'Manage subjects'], ['class.read', 'View classes'], ['class.manage', 'Manage classes'], ['examination.read', 'View examinations'], ['examination.manage', 'Manage examinations'],
   ['question.read', 'View question bank'], ['question.create', 'Create questions'], ['question.update', 'Update draft questions'], ['question.archive', 'Archive questions'], ['question.review', 'Review questions'], ['question.answer.read', 'View answer keys and marking schemes'], ['question.import', 'Import questions'], ['question.export', 'Export questions'], ['topic.manage', 'Manage subject topics'], ['paper.read', 'View assessment papers'], ['paper.create', 'Create assessment papers'], ['paper.update', 'Edit draft assessment papers'], ['paper.publish', 'Publish validated assessment papers'], ['paper.archive', 'Archive assessment papers'], ['audit.read', 'View tenant audit and security events'],
   ['marking.manage', 'Manage marking tasks'], ['results.read', 'View results'], ['results.publish', 'Publish verified examination results'], ['analytics.read', 'View analytics'],
-  ['student.read', 'View student profiles and class rosters'], ['student.manage', 'Create, update and archive student profiles'], ['enrollment.manage', 'Manage student class enrolments'],
+  ['student.read', 'View student profiles and class rosters'], ['student.results.read', 'View the authenticated student’s own published results'], ['student.manage', 'Create, update and archive student profiles'], ['enrollment.manage', 'Manage student class enrolments'],
 ] as const;
 const roles = [
   ['TENANT_OWNER', 'Tenant Owner', permissions.map(([code]) => code)],
@@ -21,7 +21,7 @@ const roles = [
   ['DEMONSTRATOR', 'Demonstrator', ['tenant.read', 'subject.read', 'class.read']],
   ['BRANCH_MANAGER', 'Branch Manager', ['tenant.read', 'branch.read', 'class.read', 'examination.read', 'examination.manage', 'paper.read', 'results.read', 'student.read']],
   ['CLASS_COORDINATOR', 'Class Coordinator', ['tenant.read', 'class.read', 'results.read', 'student.read']],
-  ['STUDENT', 'Student', ['tenant.read', 'results.read']],
+  ['STUDENT', 'Student', ['tenant.read', 'results.read', 'student.results.read']],
 ] as const;
 
 async function main() {
