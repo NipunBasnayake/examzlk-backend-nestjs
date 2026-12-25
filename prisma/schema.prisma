@@ -143,6 +143,12 @@ enum ExamAttemptStatus {
   EXPIRED
 }
 
+enum ExamResultStatus {
+  PENDING_MARKING
+  READY
+  PUBLISHED
+}
+
 
 model User {
   id                  String                   @id @default(uuid()) @db.Uuid
@@ -207,6 +213,8 @@ model Tenant {
   studentProfiles   StudentProfile[]
   studentEnrollments StudentClassEnrollment[]
   examAttempts ExamAttempt[]
+  examResults ExamResult[]
+  examQuestionMarks ExamQuestionMark[]
   examAttemptAnswers ExamAttemptAnswer[]
   invitations       TenantInvitation[]
   roles             Role[]
@@ -980,6 +988,8 @@ model ExamAttempt {
   examinationSession ExaminationSession @relation(fields: [tenantId, examinationSessionId], references: [tenantId, id], onDelete: Cascade)
   paper           Paper             @relation(fields: [tenantId, paperId], references: [tenantId, id], onDelete: Restrict)
   answers         ExamAttemptAnswer[]
+  result          ExamResult?
+  questionMarks   ExamQuestionMark[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, studentProfileId, examinationSessionId])
@@ -1000,4 +1010,43 @@ model ExamAttemptAnswer {
 
   @@unique([tenantId, attemptId, questionId])
   @@index([tenantId, attemptId, savedAt])
+}
+
+
+model ExamResult {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @db.Uuid
+  attemptId    String           @db.Uuid
+  totalMarks   Float
+  awardedMarks Float            @default(0)
+  percentage   Float            @default(0)
+  status       ExamResultStatus @default(PENDING_MARKING)
+  publishedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attempt      ExamAttempt      @relation(fields: [tenantId, attemptId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, attemptId])
+  @@index([tenantId, status, updatedAt])
+}
+
+model ExamQuestionMark {
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @db.Uuid
+  attemptId     String      @db.Uuid
+  questionId    String      @db.Uuid
+  awardedMarks  Float
+  feedback      String?     @db.VarChar(2000)
+  autoMarked    Boolean     @default(false)
+  markerUserId  String?
+  markedAt      DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attempt       ExamAttempt @relation(fields: [tenantId, attemptId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, attemptId, questionId])
+  @@index([tenantId, attemptId, markedAt])
 }
