@@ -44,7 +44,21 @@ export class MarkingService {
     const attempts = await this.prisma.examAttempt.findMany({
       where: { tenantId, status: ExamAttemptStatus.SUBMITTED },
       include: {
-        studentProfile: { select: { id: true, studentNumber: true, membership: { select: { user: { select: { profile: { select: { displayName: true } } } } } } } },
+        studentProfile: {
+          select: {
+            id: true,
+            studentNumber: true,
+            membership: {
+              select: {
+                user: {
+                  select: {
+                    profile: { select: { displayName: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
         paper: { select: { id: true, title: true, questions: { select: { id: true, marks: true, questionId: true, questionSnapshot: true } } } },
         examinationSession: { include: { examinationSubject: { include: { examination: { select: { title: true } }, subject: { select: { name: true } } } } } },
         result: { select: { status: true, totalMarks: true, awardedMarks: true, percentage: true } },
@@ -72,7 +86,20 @@ export class MarkingService {
     const attempt = await this.prisma.examAttempt.findFirst({
       where: { tenantId, id: attemptId, status: ExamAttemptStatus.SUBMITTED },
       include: {
-        studentProfile: { select: { studentNumber: true, membership: { select: { user: { select: { profile: { select: { displayName: true } } } } } } },
+        studentProfile: {
+          select: {
+            studentNumber: true,
+            membership: {
+              select: {
+                user: {
+                  select: {
+                    profile: { select: { displayName: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
         paper: { include: { questions: { orderBy: { displayOrder: 'asc' }, select: { questionId: true, marks: true, sectionTitle: true, questionSnapshot: true } } } },
         answers: true,
         questionMarks: true,
