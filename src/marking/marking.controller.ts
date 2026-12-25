@@ -53,6 +53,6 @@ export class MarkingController {
   results(@Req() req: WorkspaceRequest) { return this.marking.results(req.workspace!.tenantId); }
 
   @Get('results/me')
-  @RequireWorkspacePermissions('student.read')
+  @RequireWorkspacePermissions('student.results.read')
   myResults(@Req() req: WorkspaceRequest) { return this.marking.myResults(req.workspace!.tenantId, req.workspace!.membershipId); }
 }
