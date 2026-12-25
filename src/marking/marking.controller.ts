@@ -49,7 +49,7 @@ export class MarkingController {
   }
 
   @Get('results')
-  @RequireWorkspacePermissions('results.read')
+  @RequireWorkspacePermissions('results.workspace.read')
   results(@Req() req: WorkspaceRequest) { return this.marking.results(req.workspace!.tenantId); }
 
   @Get('results/me')
