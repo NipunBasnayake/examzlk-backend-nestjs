@@ -9,12 +9,13 @@ describe('MarkingService', () => {
   const markerId = '40000000-0000-4000-8000-000000000004';
 
   function setup() {
+    const upsertQuestionMark = jest.fn();
     const prisma = {
       examAttempt: { findFirst: jest.fn() },
       examResult: { findFirst: jest.fn(), upsert: jest.fn() },
-      examQuestionMark: { upsert: jest.fn() },
+      examQuestionMark: { upsert: upsertQuestionMark },
       $transaction: jest.fn(async (callback: (tx: unknown) => unknown) => callback({
-        examQuestionMark: { upsert: prisma.examQuestionMark.upsert },
+        examQuestionMark: { upsert: upsertQuestionMark },
       })),
     };
     return { prisma, service: new MarkingService(prisma as unknown as PrismaService) };
