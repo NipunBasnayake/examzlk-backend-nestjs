@@ -228,7 +228,23 @@ export class MarkingService {
     if (!student) throw new NotFoundException('Active student profile not found');
     return this.prisma.examResult.findMany({
       where: { tenantId, status: ExamResultStatus.PUBLISHED, attempt: { is: { studentProfileId: student.id } } },
-      include: { attempt: { include: { paper: { select: { title: true } }, examinationSession: { include: { examinationSubject: { include: { examination: { select: { title: true } }, subject: { select: { name: true } } } } } } } },
+      include: {
+        attempt: {
+          include: {
+            paper: { select: { title: true } },
+            examinationSession: {
+              include: {
+                examinationSubject: {
+                  include: {
+                    examination: { select: { title: true } },
+                    subject: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       orderBy: { publishedAt: 'desc' },
     });
   }
