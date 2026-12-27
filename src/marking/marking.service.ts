@@ -136,7 +136,16 @@ export class MarkingService {
           include: {
             questions: {
               include: {
+<<<<<<< HEAD
                 question: { select: { type: true, answer: { select: { answerKey: true } } } },
+=======
+                question: {
+                  select: {
+                    type: true,
+                    answer: { select: { answerKey: true } },
+                  },
+                },
+>>>>>>> 6fbb5e6f08de78b3b4f7e396c120b90df50ff9ab
               },
             },
           },
