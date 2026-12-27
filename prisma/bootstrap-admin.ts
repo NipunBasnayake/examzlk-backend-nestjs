@@ -10,6 +10,7 @@ const prisma = new PrismaClient();
 
 async function bootstrapAdmin() {
   const config = readBootstrapAdminConfig();
+  console.info(`🚀 [BOOTSTRAP_ADMIN] Starting platform admin bootstrap for ${config.email}.`);
 
   const result = await prisma.$transaction(async (tx) => {
     const role = await tx.platformRole.upsert({
@@ -40,6 +41,7 @@ async function bootstrapAdmin() {
       if (existingAdmin.user.normalizedEmail === config.email) {
         return { created: false, email: config.email };
       }
+      console.warn(`⚠️ [BOOTSTRAP_ADMIN] An active platform super-admin already exists (${existingAdmin.user.normalizedEmail}). No new admin will be created.`);
       throw new Error('Platform super-admin is already initialized. Refusing to create or replace another administrator.');
     }
 
@@ -48,6 +50,7 @@ async function bootstrapAdmin() {
       select: { id: true },
     });
     if (existingUser) {
+      console.warn(`⚠️ [BOOTSTRAP_ADMIN] ${config.email} already exists as a regular user. Refusing to elevate the existing account.`);
       throw new Error('An account with BOOTSTRAP_ADMIN_EMAIL already exists. Review the account manually; bootstrap will not elevate an existing user.');
     }
 
@@ -103,18 +106,18 @@ async function bootstrapAdmin() {
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
   if (result.created) {
-    console.info(`Platform super-admin created for ${result.email}.`);
-    console.info('The password was stored as an Argon2id hash and was not printed.');
-    console.info('Immediately set BOOTSTRAP_ADMIN_ENABLED=false and remove the bootstrap password from .env.');
+    console.info(`✅ [BOOTSTRAP_ADMIN] Platform super-admin created for ${result.email}.`);
+    console.info('🔒 [BOOTSTRAP_ADMIN] Password stored as an Argon2id hash; password was not printed.');
+    console.info('⚠️ [BOOTSTRAP_ADMIN] Immediately set BOOTSTRAP_ADMIN_ENABLED=false and remove the bootstrap password from .env.');
   } else {
-    console.info(`Platform super-admin ${result.email} is already initialized; no changes were made.`);
+    console.info(`ℹ️ [BOOTSTRAP_ADMIN] Platform super-admin ${result.email} already exists; no changes were made.`);
   }
 }
 
 bootstrapAdmin()
   .catch((error: unknown) => {
     const message = error instanceof Error ? error.message : 'Unknown bootstrap failure';
-    console.error(`Platform admin bootstrap failed: ${message}`);
+    console.error(`❌ [BOOTSTRAP_ADMIN] Platform admin bootstrap failed: ${message}`);
     process.exitCode = 1;
   })
   .finally(async () => {

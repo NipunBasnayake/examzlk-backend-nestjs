@@ -136,12 +136,16 @@ export class MarkingService {
           include: {
             questions: {
               include: {
+<<<<<<< HEAD
+                question: { select: { type: true, answer: { select: { answerKey: true } } } },
+=======
                 question: {
                   select: {
                     type: true,
                     answer: { select: { answerKey: true } },
                   },
                 },
+>>>>>>> 6fbb5e6f08de78b3b4f7e396c120b90df50ff9ab
               },
             },
           },
@@ -217,7 +221,24 @@ export class MarkingService {
   async results(tenantId: string) {
     return this.prisma.examResult.findMany({
       where: { tenantId, status: ExamResultStatus.PUBLISHED },
-      include: { attempt: { include: { studentProfile: { select: { studentNumber: true } }, paper: { select: { title: true } }, examinationSession: { include: { examinationSubject: { include: { examination: { select: { title: true } }, subject: { select: { name: true } } } } } } } } },
+      include: {
+        attempt: {
+          include: {
+            studentProfile: { select: { studentNumber: true } },
+            paper: { select: { title: true } },
+            examinationSession: {
+              include: {
+                examinationSubject: {
+                  include: {
+                    examination: { select: { title: true } },
+                    subject: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       orderBy: { publishedAt: 'desc' },
       take: 200,
     });

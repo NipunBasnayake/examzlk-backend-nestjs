@@ -37,13 +37,16 @@ If host port 5432 is occupied, set POSTGRES_HOST_PORT=55432 and use a matching h
 
 ~~~powershell
 npm ci
-npx prisma validate
-npx prisma generate
-npx prisma migrate dev --name foundation
+npm run db:setup
+npm run bootstrap:admin
 npm run start:dev
 npm run lint
 npm test
 npm run build
 ~~~
+
+`start:dev` runs validation and migration deployment automatically before NestJS starts. It intentionally does not regenerate Prisma Client on every Windows restart because a running Nest/Prisma process can lock the query-engine binary. Run `npm run db:setup` once after installing dependencies or changing the Prisma schema, while the backend is stopped. `bootstrap:admin` is intentionally a separate, one-time command; it is not run on every API restart. After the first successful bootstrap, set `BOOTSTRAP_ADMIN_ENABLED=false` and clear the bootstrap password from `.env`.
+
+For production, run `npm run db:validate`, `npm run db:generate`, and `npm run db:migrate:deploy` as controlled deployment steps, then start the built application with `npm start`. Do not run `migrate dev`, `db push`, or bootstrap automatically in production.
 
 Use versioned Prisma migrations; do not use db push as the normal workflow. Health endpoints are /api/v1/health/live and /api/v1/health/ready.

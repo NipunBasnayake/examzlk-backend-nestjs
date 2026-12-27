@@ -9,10 +9,15 @@ import { AuditService } from '../security/audit.service';
 
 const digest = (value: string, secret: string, version: number) => createHmac('sha256', `${secret}:v${version}`).update(value).digest('hex');
 const publicUser = (u: { id: string; email: string | null; phone: string | null; status: string; profile?: { displayName: string | null } | null }) => ({ id: u.id, email: u.email, phone: u.phone, status: u.status, displayName: u.profile?.displayName ?? null });
+function durationToMilliseconds(value: string | undefined, fallback: number) {
+  const match = value?.match(/^(\d+)([smhd])$/);
+  if (!match) return fallback;
+  const units = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
+  return Number(match[1]) * units[match[2] as keyof typeof units];
+}
 
 @Injectable()
 export class AuthService {
-  private readonly refreshDays = 7;
   constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly config: ConfigService, private readonly rateLimit: RateLimitService, @Optional() private readonly audit?: AuditService) {}
 
   normalizeEmail(email?: string) { return email?.trim().toLowerCase() || undefined; }
@@ -77,12 +82,15 @@ export class AuthService {
   }
 
   private async issueSession(userId: string, sessionVersion: number, meta: { ip?: string; userAgent?: string }) {
-    const familyId = randomUUID(); const session = await this.prisma.authSession.create({ data: { userId, familyId, userAgent: meta.userAgent, ipAddress: meta.ip, expiresAt: new Date(Date.now() + this.refreshDays * 86400_000) } });
+    const familyId = randomUUID();
+    const refreshLifetime = durationToMilliseconds(this.config.get<string>('jwt.refreshExpiresIn'), 7 * 86400_000);
+    const session = await this.prisma.authSession.create({ data: { userId, familyId, userAgent: meta.userAgent, ipAddress: meta.ip, expiresAt: new Date(Date.now() + refreshLifetime) } });
     return this.rotateNew(session.id, familyId, userId, sessionVersion);
   }
   private async rotateNew(sessionId: string, familyId: string, userId: string, sessionVersion: number) {
     const raw = randomBytes(48).toString('base64url'); const keyVersion = this.config.get<number>('jwt.refreshKeyVersion', 1); const refreshSecret = this.config.getOrThrow<string>('jwt.refreshSecret');
-    await this.prisma.refreshToken.create({ data: { sessionId, familyId, lookupDigest: digest(raw, refreshSecret, keyVersion), keyVersion, expiresAt: new Date(Date.now() + this.refreshDays * 86400_000) } });
+    const refreshLifetime = durationToMilliseconds(this.config.get<string>('jwt.refreshExpiresIn'), 7 * 86400_000);
+    await this.prisma.refreshToken.create({ data: { sessionId, familyId, lookupDigest: digest(raw, refreshSecret, keyVersion), keyVersion, expiresAt: new Date(Date.now() + refreshLifetime) } });
     const accessToken = await this.jwt.signAsync({ sub: userId, sessionVersion }, { secret: this.config.getOrThrow<string>('jwt.accessSecret'), algorithm: 'HS256', expiresIn: this.config.get<string>('jwt.accessExpiresIn', '10m'), issuer: 'exams.lk', audience: 'exams.lk:api' });
     return { accessToken, refreshToken: raw };
   }
